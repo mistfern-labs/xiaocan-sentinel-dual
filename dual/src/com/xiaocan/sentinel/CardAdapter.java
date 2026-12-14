@@ -1,6 +1,11 @@
 package com.xiaocan.sentinel.dual;
 
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.ClipboardManager;
+import android.content.ClipData;
+import android.widget.LinearLayout;
+import android.widget.Toast;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -37,7 +42,65 @@ public class CardAdapter extends BaseAdapter {
     List<StorePairs.Group> groups=new ArrayList<>(),visible=new ArrayList<>();
     int kind=0; String query = "";
 
-    public CardAdapter(Context c) { ctx = c; inf = LayoutInflater.from(c); }
+    boolean favoritesOnly, stockOnly, profitOnly, sortNet;
+    final SharedPreferences preferences;
+    final Set<String> favorites;
+    final Runnable onFiltered;
+
+    public CardAdapter(Context c, Runnable onFiltered) {
+        ctx = c;
+        inf = LayoutInflater.from(c);
+        preferences = c.getSharedPreferences("favorite_stores", Context.MODE_PRIVATE);
+        favorites = new HashSet<>(preferences.getStringSet("stores", java.util.Collections.emptySet()));
+        this.onFiltered = onFiltered;
+    }
+
+    static String storeKey(Card card) {
+        String identity = "name:" + StorePairs.name(card.name);
+        if (!card.poi.isEmpty()) identity = "poi:" + card.poi;
+        else if (!card.localId.isEmpty()) identity = "id:" + card.localId;
+        return card.platform + ":" + card.wm + ":" + identity;
+    }
+
+    boolean favorite(StorePairs.Group group) {
+        for (Card card : group.fixed) if (favorites.contains(storeKey(card))) return true;
+        for (Card card : group.rates) if (favorites.contains(storeKey(card))) return true;
+        return false;
+    }
+
+    void bindActions(LinearLayout actions, Card card, StorePairs.Group group) {
+        actions.removeAllViews();
+        String key = storeKey(card);
+        boolean saved = group == null ? favorites.contains(key) : favorite(group);
+        TextView copy = StorePairs.text(actions, "复制", 13, 0xff0874bc, 0, true);
+        copy.setContentDescription("复制店名 " + card.name);
+        copy.setOnClickListener(v -> {
+            ClipboardManager clipboard = ctx.getSystemService(ClipboardManager.class);
+            clipboard.setPrimaryClip(ClipData.newPlainText("店名", card.name));
+            if (android.os.Build.VERSION.SDK_INT < 33)
+                Toast.makeText(ctx, "店名已复制", Toast.LENGTH_SHORT).show();
+        });
+        TextView star = StorePairs.text(actions, saved ? "★ 已收藏" : "☆ 收藏", 13, 0xff0874bc, 0, true);
+        star.setContentDescription((saved ? "取消收藏 " : "收藏 ") + card.name);
+        star.setOnClickListener(v -> {
+            if (saved) {
+                favorites.remove(key);
+                if (group != null) {
+                    for (Card item : group.fixed) favorites.remove(storeKey(item));
+                    for (Card item : group.rates) favorites.remove(storeKey(item));
+                }
+            } else {
+                favorites.add(key);
+            }
+            preferences.edit().putStringSet("stores", new HashSet<>(favorites)).apply();
+            applyFilter();
+        });
+        for (TextView button : new TextView[]{copy, star}) {
+            button.setGravity(android.view.Gravity.CENTER);
+            button.setMinHeight(StorePairs.dp(ctx, 42));
+            button.setMinWidth(StorePairs.dp(ctx, 72));
+        }
+    }
 
     static String norm(String s) {
         return s == null ? "" : s.toLowerCase().replaceAll("[^\\u4e00-\\u9fa5a-z0-9]", "");
@@ -56,17 +119,22 @@ public class CardAdapter extends BaseAdapter {
 
     void applyFilter() {
         shown.clear();visible.clear();
-        if(kind==3){
-            for(StorePairs.Group g:groups)if(g.matches(query)){
-                visible.add(g); shown.add(g.first());
+        if (kind == 3) {
+            for (StorePairs.Group group : groups) {
+                if (!group.matches(query) || (favoritesOnly && !favorite(group))) continue;
+                if (group.select(stockOnly, profitOnly)) visible.add(group);
             }
-            notifyDataSetChanged();return;
-        }
-        for (Card c : all) {
-            if((kind==1&&c.percent)||(kind==2&&!c.percent))continue;
-            if (query.isEmpty() || norm(c.name).contains(query)) shown.add(c);
+            if (sortNet) visible.sort(java.util.Comparator.comparingLong(group -> group.bestNet));
+            for (StorePairs.Group group : visible) shown.add(group.first());
+        } else {
+            for (Card card : all) {
+                if ((kind == 1 && card.percent) || (kind == 2 && !card.percent)) continue;
+                if (favoritesOnly && !favorites.contains(storeKey(card))) continue;
+                if (query.isEmpty() || norm(card.name).contains(query)) shown.add(card);
+            }
         }
         notifyDataSetChanged();
+        onFiltered.run();
     }
 
     @Override public int getViewTypeCount(){return 2;}
@@ -76,6 +144,7 @@ public class CardAdapter extends BaseAdapter {
     @Override public long getItemId(int i) { return shown.get(i).key; }
 
     static class VH {
+        LinearLayout actions;
         ImageView ivIcon;
         TextView tvNew, tvName, tvDist, tvPlatform, tvCount, tvRebate, tvNoReview, tvExtra, tvTime, tvQuota;
         ProgressBar pbQuota;
@@ -84,7 +153,7 @@ public class CardAdapter extends BaseAdapter {
     @Override
     public View getView(int i, View cv, ViewGroup parent) {
         if(kind==3){
-            View pair=StorePairs.render(ctx,visible.get(i));
+            View pair=StorePairs.render(ctx,visible.get(i), this);
             pair.setOnClickListener(t->openXiaocan());
             return pair;
         }
@@ -105,6 +174,8 @@ public class CardAdapter extends BaseAdapter {
             h.tvTime = v.findViewById(R.id.tvTime);
             h.pbQuota = v.findViewById(R.id.pbQuota);
             h.tvQuota = v.findViewById(R.id.tvQuota);
+            h.actions = new LinearLayout(ctx);
+            ((LinearLayout) h.tvName.getParent().getParent()).addView(h.actions);
             v.setTag(h);
         } else {
             h = (VH) v.getTag();
@@ -113,6 +184,7 @@ public class CardAdapter extends BaseAdapter {
         Card card = shown.get(i);
         ImageLoader.get(ctx).load(card.icon, h.ivIcon);
         h.tvName.setText(card.name);
+        bindActions(h.actions, card, null);
         h.tvDist.setText(card.distText);
 
         String[] names = {"", "美团", "淘宝闪购", "京东", "淘宝闪购"};

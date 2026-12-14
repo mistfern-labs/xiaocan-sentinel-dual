@@ -54,6 +54,25 @@ public class HomeActivity extends Activity {
     volatile boolean fetching = false;
     int sortMode() { try { return Integer.parseInt(p.getString("sort_mode", "0")); } catch (Exception e) { return 0; } }
 
+    TextView addFilter(String label, java.util.function.Consumer<Boolean> change) {
+        LinearLayout bar = findViewById(R.id.filterBar);
+        TextView button = StorePairs.text(bar, label, 13, 0xff075b99, 0, true);
+        button.setGravity(android.view.Gravity.CENTER);
+        button.setPadding(dp(9), 0, dp(9), 0);
+        button.setMinHeight(dp(44));
+        button.setBackgroundResource(R.drawable.bg_search);
+        button.setOnClickListener(v -> {
+            boolean enabled = !button.isSelected();
+            button.setSelected(enabled);
+            button.setBackgroundResource(enabled ? R.drawable.bg_rate : R.drawable.bg_search);
+            button.setTextColor(enabled ? 0xffffffff : 0xff075b99);
+            change.accept(enabled);
+            adapter.applyFilter();
+            lv.setSelection(0);
+        });
+        return button;
+    }
+
     void highlight(){
         int[] selectors={R.id.allTypes,R.id.fixedOnly,R.id.percentOnly,R.id.pairsOnly};
         String[] labels={"全部","实付返","比例返","美团双返试算"};
@@ -70,23 +89,27 @@ public class HomeActivity extends Activity {
     void showResult(){
         if(fetching)return;
         boolean empty=adapter.getCount()==0;
-        tvEmpty.setText(!adapter.query.isEmpty()?"未找到符合条件的店铺，试试清空搜索":
+        tvSort.setText(adapter.kind == 3 && adapter.sortNet ? "净花升序 ▾" : sortNames[sortMode()] + " ▾");
+        tvEmpty.setText(adapter.favoritesOnly ? "当前结果中没有收藏门店，点 ☆ 可收藏" :
+            adapter.kind == 3 && (adapter.profitOnly || adapter.stockOnly) ? "没有符合条件的组合，试试取消筛选" :
+            !adapter.query.isEmpty()?"未找到符合条件的店铺，试试清空搜索":
             adapter.kind==3?"当前列表暂无同时提供两种返现的美团门店\n点击右上角刷新，或稍后再试":"暂无符合条件的活动");
         tvEmpty.setVisibility(empty?View.VISIBLE:View.GONE);
         lv.setVisibility(empty?View.GONE:View.VISIBLE);
     }
     void applySort() {
         int m = sortMode();
+        List<CardAdapter.Card> ordered = new ArrayList<>(lastCards);
         if (m == 1) {
-            lastCards.sort((a, b) -> Float.compare(distanceMeters(a.distText),distanceMeters(b.distText)));
+            ordered.sort((a, b) -> Float.compare(distanceMeters(a.distText),distanceMeters(b.distText)));
         } else if (m == 2) {
-            lastCards.sort((a, b) -> a.percent!=b.percent?Boolean.compare(a.percent,b.percent):Integer.compare(b.percent?b.bp:b.rebateVal,a.percent?a.bp:a.rebateVal));
+            ordered.sort((a, b) -> a.percent!=b.percent?Boolean.compare(a.percent,b.percent):Integer.compare(b.percent?b.bp:b.rebateVal,a.percent?a.bp:a.rebateVal));
         } else if (m == 3) {
-            lastCards.sort((a, b) -> Integer.compare(b.quota, a.quota));
+            ordered.sort((a, b) -> Integer.compare(b.quota, a.quota));
         } else if (m == 4) {
-            lastCards.sort((a, b) -> Boolean.compare(b.notStarted, a.notStarted));
+            ordered.sort((a, b) -> Boolean.compare(b.notStarted, a.notStarted));
         }
-        adapter.setData(lastCards);highlight();showResult();motion.reveal();
+        adapter.setData(ordered);highlight();showResult();motion.reveal();
     }
 
 
@@ -110,6 +133,13 @@ public class HomeActivity extends Activity {
             bar.animate().scaleX(focus?1.018f:1f).scaleY(focus?1.04f:1f).translationZ(focus?5:0).setDuration(180).start();
             updateRecentSearches();
         });
+        adapter = new CardAdapter(this, this::showResult);
+        addFilter("只看收藏", enabled -> adapter.favoritesOnly = enabled);
+        TextView profit = addFilter("只看预计净赚", enabled -> adapter.profitOnly = enabled);
+        TextView stock = addFilter("双方有货", enabled -> adapter.stockOnly = enabled);
+        TextView net = addFilter("净花 ↑", enabled -> adapter.sortNet = enabled);
+        View[] pairFilters = {profit, stock, net};
+        for (View filter : pairFilters) filter.setVisibility(View.GONE);
         tvSort = findViewById(R.id.tvSort);
         tvSort.setText(sortNames[sortMode()] + " ▾");
         tvSort.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
@@ -117,18 +147,22 @@ public class HomeActivity extends Activity {
                 .setSingleChoiceItems(sortNames, sortMode(), (dialog, which) -> {
                     p.edit().putString("sort_mode", String.valueOf(which)).apply();
                     tvSort.setText(sortNames[which] + " ▾");
+                    adapter.sortNet = false;
+                    net.setSelected(false);
+                    net.setBackgroundResource(R.drawable.bg_search);
+                    net.setTextColor(0xff075b99);
                     applySort();
                     dialog.dismiss();
                 })
                 .setNegativeButton("取消", null)
                 .show());
-        adapter = new CardAdapter(this);
         lv.setAdapter(adapter);
         int[] selectors={R.id.allTypes,R.id.fixedOnly,R.id.percentOnly,R.id.pairsOnly};
         for(int i=0;i<selectors.length;i++){
             final int k=i;
             findViewById(selectors[i]).setOnClickListener(v->{
                 if(adapter.kind==k){lv.smoothScrollToPosition(0);return;} adapter.kind=k;
+                for (View filter : pairFilters) filter.setVisibility(k == 3 ? View.VISIBLE : View.GONE);
                 adapter.applyFilter();showResult();
                 highlight();
                 lv.setSelection(0);motion.reveal();
@@ -277,6 +311,7 @@ public class HomeActivity extends Activity {
         tvStatus.setTextColor(running ? 0xFF1684CC : 0xFF9A9A9A);
         tvSort.setText(sortNames[sortMode()] + " ▾");
         updateRecentSearches();
+        if (!lastCards.isEmpty()) showResult();
         if (!fetching && lastCards.isEmpty()) locateAndFetch();
     }
 

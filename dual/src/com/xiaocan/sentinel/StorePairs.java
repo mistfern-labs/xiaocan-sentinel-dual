@@ -28,6 +28,40 @@ final class StorePairs {
     static class Group {
         final List<Card> fixed=new ArrayList<>(),rates=new ArrayList<>();
         boolean byId, differentIds;
+        long bestNet;
+        boolean requireStock, requireProfit;
+
+        static boolean available(Card card) {
+            return !card.notStarted && card.quota > 0;
+        }
+
+        static long net(Card fixed, Card rate) {
+            if (fixed.threshold <= 0 || fixed.rebateVal < 0 || rate.bp <= 0 || rate.bp > 10000)
+                return Long.MAX_VALUE;
+            return (long) fixed.threshold - fixed.rebateVal
+                    - Estimate.portion(fixed.threshold, rate.bp, rate.cap);
+        }
+
+        boolean accepts(Card fixed, Card rate) {
+            if (requireStock && (!available(fixed) || !available(rate))) return false;
+            return !requireProfit || net(fixed, rate) < 0;
+        }
+
+        boolean select(boolean stock, boolean profit) {
+            requireStock = stock;
+            requireProfit = profit;
+            bestNet = Long.MAX_VALUE;
+            boolean found = false;
+            for (Card offer : fixed) {
+                for (Card rate : rates) {
+                    if (!accepts(offer, rate)) continue;
+                    found = true;
+                    bestNet = Math.min(bestNet, net(offer, rate));
+                }
+            }
+            return found;
+        }
+
         Card first(){return fixed.get(0);}
         boolean matches(String query){
             if(query.isEmpty())return true;
@@ -79,7 +113,7 @@ final class StorePairs {
         t.setPadding(0,dp(ctx,top),0,0);
         root.addView(t);return t;
     }
-    static View render(Context ctx,Group g){
+    static View render(Context ctx,Group g,CardAdapter adapter){
         LinearLayout outer=new LinearLayout(ctx);
         outer.setPadding(0,0,0,dp(ctx,10));
         LinearLayout box=new LinearLayout(ctx);box.setOrientation(LinearLayout.VERTICAL);
@@ -102,11 +136,16 @@ final class StorePairs {
         calc.setGravity(17);calc.setMinWidth(dp(ctx,58));calc.setMinHeight(dp(ctx,44));
         calc.setContentDescription("计算"+first.name+"的返现");
         Motion.press(calc);calc.setOnClickListener(v->calculator(ctx,g));
+        LinearLayout actions = new LinearLayout(ctx);
+        box.addView(actions);
+        adapter.bindActions(actions, first, g);
         text(box,g.rates.get(0).wm?"小蚕实付返 + 歪麦比例返 · 叠加未确认":"假设同单可叠加，实际以活动规则为准",12,0xff436888,10,false);
         for(Card f:g.fixed){
+            if (g.rates.stream().noneMatch(rate -> g.accepts(f, rate))) continue;
             text(box,f.threshold>0?"实付 ¥"+Estimate.money(f.threshold)+"   返 ¥"+Estimate.money(f.rebateVal):f.rebateText,16,0xff075b9e,14,true);
             text(box,detail(f),12,0xff56728b,3,false);
             for(Card r:g.rates){
+                if (!g.accepts(f, r)) continue;
                 LinearLayout row=new LinearLayout(ctx);row.setGravity(16);row.setBackgroundResource(R.drawable.offer_link);
                 int pad=dp(ctx,11);row.setPadding(pad,pad,pad,pad);
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(ctx,8);box.addView(row,lp);

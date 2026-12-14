@@ -169,6 +169,17 @@
     <TextView android:id="@+id/pairsOnly" android:layout_width="match_parent" android:layout_height="42dp"
         android:layout_marginLeft="15dp" android:layout_marginRight="15dp" android:layout_marginTop="4dp"
         android:gravity="center" android:textStyle="bold" android:textSize="14sp" android:clickable="true" android:focusable="true" />
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none">
+        <LinearLayout
+            android:id="@+id/filterBar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="12dp"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
     <ListView
         android:id="@+id/listView"
         android:layout_width="match_parent"
