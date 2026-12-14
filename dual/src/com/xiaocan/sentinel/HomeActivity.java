@@ -116,7 +116,7 @@ public class HomeActivity extends Activity {
         boolean empty=adapter.getCount()==0;
         tvSort.setText(adapter.kind == 3 && adapter.sortNet ? "净花升序 ▾" : sortNames[sortMode()] + " ▾");
         tvEmpty.setText(adapter.platformFilter > 1 && adapter.kind == 3 ? "双返仅支持美团，请切换平台" :
-            adapter.hideSoldOut || adapter.maxMeters > 0 || adapter.platformFilter > 0 ? "没有符合条件的结果，试试放宽筛选" :
+            adapter.noReviewOnly || adapter.hideSoldOut || adapter.maxMeters > 0 || adapter.platformFilter > 0 ? "没有符合条件的结果，试试放宽筛选" :
             adapter.favoritesOnly ? "当前结果中没有收藏门店，点 ☆ 可收藏" :
             adapter.kind == 3 && (adapter.profitOnly || adapter.stockOnly) ? "没有符合条件的组合，试试取消筛选" :
             !adapter.query.isEmpty()?"未找到符合条件的店铺，试试清空搜索":
@@ -161,6 +161,7 @@ public class HomeActivity extends Activity {
             updateRecentSearches();
         });
         adapter = new CardAdapter(this, this::showResult);
+        addFilter("只看免评价", enabled -> adapter.noReviewOnly = enabled);
         addFilter("隐藏已抢光", enabled -> adapter.hideSoldOut = enabled);
         addChoice(new String[]{"全部平台", "美团", "淘宝闪购", "京东"}, index -> adapter.platformFilter = index);
         int[] ranges = {0, 1000, 3000, 5000};
@@ -200,6 +201,9 @@ public class HomeActivity extends Activity {
         }
         highlight();
         lv.setEmptyView(tvEmpty);
+        if (getIntent().getBooleanExtra("show_pairs", false)) {
+            findViewById(R.id.pairsOnly).performClick();
+        }
 
         findViewById(R.id.btnRefresh).setOnClickListener(v -> locateAndFetch());
         findViewById(R.id.btnSettings).setOnClickListener(v ->

@@ -29,7 +29,7 @@ final class StorePairs {
         final List<Card> fixed=new ArrayList<>(),rates=new ArrayList<>();
         boolean byId, differentIds;
         long bestNet;
-        boolean requireStock, requireProfit, hideSoldOut;
+        boolean requireStock, requireProfit, hideSoldOut, noReviewOnly;
 
         static boolean available(Card card) {
             return !card.notStarted && card.quota > 0;
@@ -43,12 +43,14 @@ final class StorePairs {
         }
 
         boolean accepts(Card fixed, Card rate) {
+            if (noReviewOnly && (!fixed.noReview || !rate.noReview)) return false;
             if (hideSoldOut && (fixed.soldOut() || rate.soldOut())) return false;
             if (requireStock && (!available(fixed) || !available(rate))) return false;
             return !requireProfit || net(fixed, rate) < 0;
         }
 
-        boolean select(boolean stock, boolean profit, boolean hideSoldOut) {
+        boolean select(boolean stock, boolean profit, boolean hideSoldOut, boolean noReviewOnly) {
+            this.noReviewOnly = noReviewOnly;
             this.hideSoldOut = hideSoldOut;
             requireStock = stock;
             requireProfit = profit;
@@ -62,6 +64,28 @@ final class StorePairs {
                 }
             }
             return found;
+        }
+
+        // Zero selects the card preview, where each fixed offer uses its own threshold.
+        long eligibleNet(Card offer, Card rate, int amount) {
+            if (!available(offer) || !available(rate) || !accepts(offer, rate)) return Long.MAX_VALUE;
+            if (amount == 0) return net(offer, rate);
+            if (amount < offer.threshold || rate.bp <= 0 || rate.bp > 10000 || offer.rebateVal < 0)
+                return Long.MAX_VALUE;
+            int rebate = offer.threshold > 0 ? offer.rebateVal : Math.min(amount, offer.rebateVal);
+            return (long) amount - rebate - Estimate.portion(amount, rate.bp, rate.cap);
+        }
+
+        long bestAvailable(int amount) {
+            long best = Long.MAX_VALUE;
+            for (Card offer : fixed) {
+                for (Card rate : rates) best = Math.min(best, eligibleNet(offer, rate, amount));
+            }
+            return best;
+        }
+
+        boolean bestAt(Card offer, Card rate, int amount, long best) {
+            return best != Long.MAX_VALUE && eligibleNet(offer, rate, amount) == best;
         }
 
         Card first(){return fixed.get(0);}
@@ -142,6 +166,7 @@ final class StorePairs {
         box.addView(actions);
         adapter.bindActions(actions, first, g);
         text(box,g.rates.get(0).wm?"小蚕实付返 + 歪麦比例返 · 叠加未确认":"假设同单可叠加，实际以活动规则为准",12,0xff436888,10,false);
+        long best = g.bestAvailable(0);
         for(Card f:g.fixed){
             if (g.rates.stream().noneMatch(rate -> g.accepts(f, rate))) continue;
             text(box,f.threshold>0?"实付 ¥"+Estimate.money(f.threshold)+"   返 ¥"+Estimate.money(f.rebateVal):f.rebateText,16,0xff075b9e,14,true);
@@ -154,6 +179,7 @@ final class StorePairs {
                 LinearLayout left=column(row,1),right=column(row,1);right.setGravity(5);
                 text(left,(r.wm?"歪麦 ":"")+r.rebateText,15,0xff086cb4,0,true);
                 text(left,r.extraText==null?"":r.extraText,12,0xff446889,2,false);
+                if (g.bestAt(f, r, 0, best)) text(left,"预计最佳 · 按门槛",12,0xff075b9e,3,true);
                 String outcome=Estimate.result(f.threshold,f.rebateVal,r.bp,r.cap);
                 text(right,outcome,16,Estimate.color(f.threshold,f.rebateVal,r.bp,r.cap),0,true);
                 if(f.threshold>0&&r.bp>0&&r.bp<=10000&&f.rebateVal>0){
@@ -186,13 +212,16 @@ final class StorePairs {
                 String input=value.toString().trim().replace(',','.');
                 int amount=input.matches("[0-9]{1,7}([.][0-9]{0,2})?")?new java.math.BigDecimal(input).movePointRight(2).intValueExact():0;
                 if(amount==0){text(results,"请输入正数，最多两位小数",13,0xff72604b,12,false);return;}
+                long best = group.bestAvailable(amount);
                 for(Card f:group.fixed){
+                    if (group.noReviewOnly && !f.noReview) continue;
                     boolean below=amount<f.threshold;
                     int fixed=below?0:f.threshold>0?f.rebateVal:Math.min(amount,f.rebateVal);
                     String label=f.threshold>0?"满 ¥"+Estimate.money(f.threshold)+" 返 ¥"+Estimate.money(f.rebateVal):"最高返 ¥"+Estimate.money(f.rebateVal)+"（按上限估算）";
                     text(results,label,14,0xff123456,13,true);
                     if(below)text(results,"还差 ¥"+Estimate.money(f.threshold-amount)+" 达标，仅计算比例返",12,0xff995000,3,false);
                     for(Card r:group.rates){
+                        if (group.noReviewOnly && !r.noReview) continue;
                         LinearLayout panel=new LinearLayout(ctx);panel.setOrientation(1);panel.setBackgroundResource(R.drawable.offer_link);
                         panel.setPadding(pad,10,pad,12);
                         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
@@ -200,6 +229,7 @@ final class StorePairs {
                         long part=Estimate.portion(amount,r.bp,r.cap);
                         String cap=r.cap>0?" · 封顶 ¥"+Estimate.money(r.cap):"";
                         String status=f.quota==0||r.quota==0?" · 已抢光":f.notStarted||r.notStarted?" · 未开抢":"";
+                        if (group.bestAt(f, r, amount, best)) text(panel,"预计最佳档位",13,0xff075b9e,1,true);
                         text(panel,"歪麦 "+r.rebateText+cap+status,12,0xff436889,1,false);
                         text(panel,Estimate.result(amount,fixed,r.bp,r.cap),19,Estimate.color(amount,fixed,r.bp,r.cap),3,true);
                         text(panel,"实付 "+Estimate.money(amount)+" − 小蚕 "+Estimate.money(fixed)+" − 歪麦 "+Estimate.money(part),12,0xff36597b,3,false);

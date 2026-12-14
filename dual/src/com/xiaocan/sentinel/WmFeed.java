@@ -52,6 +52,7 @@ final class WmFeed {
   if(!ids.add(id))return;
   JSONObject st=new JSONObject().put("name",name).put("store_platform",1).put("icon",icon.startsWith("https://")?icon:"").put("wm_poi_id",uid.isEmpty()?"":"wm:"+uid);
   out.put(new JSONObject().put("promotion_id",id).put("store",st).put("store_platform",1).put("rate_card",true).put("waimai",true)
+   .put("rebate_condition", "无需评价".equals(rule) ? 99 : 0)
    .put("rate_bp",bp).put("cap_fen",cap).put("rate_cap",cap>0?"最高¥"+Rates.display(cap):"上限待确认")
    .put("rate_distance",val(o,"distance")).put("left_number",sku.optInt("surplusNumber",-1))
    .put("rate_note","歪麦 · "+(rule.isEmpty()?"核对要求":rule)+" "+time));

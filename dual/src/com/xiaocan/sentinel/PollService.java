@@ -203,6 +203,13 @@ public class PollService extends Service {
                 ensureStateLoaded();items.clear();archive.clear();hadPriorState=false;
             }
             handleSuccess(list);
+            if (running && api.warning.isEmpty() && !inQuietHours()) {
+                try {
+                    checkPairs(p, scope, list);
+                } catch (Exception error) {
+                    appendLog("双返提醒处理失败，其他巡检继续");
+                }
+            }
             if(moved)p.edit().putString("poll_scope",scope).apply();
             consecutiveFails = 0;
             lastPollTs = System.currentTimeMillis();
@@ -715,6 +722,50 @@ public class PollService extends Service {
         if (launch != null) b.setContentIntent(PendingIntent.getActivity(this, (int) System.currentTimeMillis(), launch, PendingIntent.FLAG_IMMUTABLE));
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         nm.notify((int) (System.currentTimeMillis() & 0x7fffffff), b.build());
+    }
+
+    void checkPairs(SharedPreferences prefs, String scope, JSONArray list) throws Exception {
+        boolean fresh = prefs.getBoolean("pair_new", false);
+        boolean restock = prefs.getBoolean("pair_restock", false);
+        if (!fresh && !restock) return;
+        List<CardAdapter.Card> cards = new ArrayList<>();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject item = list.getJSONObject(i);
+            JSONObject store = item.optJSONObject("store");
+            if (store == null || store.optInt("store_platform", item.optInt("store_platform")) != 1) continue;
+            CardAdapter.Card card = new CardAdapter.Card();
+            card.platform = 1;
+            card.name = store.optString("name", "未知店铺");
+            card.percent = item.optBoolean("rate_card");
+            if (card.percent && !item.optBoolean("waimai")) continue;
+            card.notStarted = isNotStarted(item);
+            card.quota = item.optInt("left_number", -1);
+            StorePairs.identify(card, store);
+            cards.add(card);
+        }
+        String day = new SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(new Date());
+        String region = day + ":" + Rates.stableId(scope);
+        PairAlerts changes = new PairAlerts(prefs.getString("pair_snapshot", ""), region);
+        for (StorePairs.Group group : StorePairs.find(cards)) changes.observe(group);
+        if (!running || !scope.equals(prefs.getString("place_scope", "gps"))) return;
+        prefs.edit().putString("pair_snapshot", changes.snapshot.toString()).apply();
+        if (fresh) notifyPairs(1101, "新增双返候选", changes.added);
+        if (restock) notifyPairs(1102, "双返候选补货", changes.restocked);
+    }
+
+    void notifyPairs(int id, String title, List<String> names) {
+        if (names.isEmpty()) return;
+        String detail = String.join("、", names.subList(0, Math.min(4, names.size())))
+                + " · 双方有名额，请核对分店与叠加资格";
+        Intent open = new Intent(this, HomeActivity.class).putExtra("show_pairs", true);
+        Notification notification = new Notification.Builder(this, CH_ALERT)
+                .setSmallIcon(R.drawable.ic_app)
+                .setContentTitle(title + " · " + names.size() + " 家")
+                .setContentText(detail)
+                .setStyle(new Notification.BigTextStyle().bigText(detail))
+                .setContentIntent(PendingIntent.getActivity(this, id, open, PendingIntent.FLAG_IMMUTABLE))
+                .setAutoCancel(true).build();
+        getSystemService(NotificationManager.class).notify(id, notification);
     }
 
     void notifySystem(String title, String text) {

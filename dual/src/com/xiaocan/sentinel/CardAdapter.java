@@ -48,7 +48,7 @@ public class CardAdapter extends BaseAdapter {
     int kind=0; String query = "";
 
     boolean favoritesOnly, stockOnly, profitOnly, sortNet;
-    boolean hideSoldOut;
+    boolean hideSoldOut, noReviewOnly;
     int platformFilter, maxMeters;
     final int[] counts = new int[4];
 
@@ -149,6 +149,7 @@ public class CardAdapter extends BaseAdapter {
         java.util.Arrays.fill(counts, 0);
         for (Card card : all) {
             if (!matchesPlatform(card.platform) || !withinRange(card.meters)) continue;
+            if (noReviewOnly && !card.noReview) continue;
             if (hideSoldOut && card.soldOut()) continue;
             if (favoritesOnly && !favorites.contains(storeKey(card))) continue;
             if (!query.isEmpty() && !norm(card.name).contains(query)) continue;
@@ -163,7 +164,7 @@ public class CardAdapter extends BaseAdapter {
                 float meters = group.first().meters;
                 if (!Float.isFinite(meters)) meters = group.rates.get(0).meters;
                 if (!withinRange(meters)) continue;
-                if (group.select(stockOnly, profitOnly, hideSoldOut)) visible.add(group);
+                if (group.select(stockOnly, profitOnly, hideSoldOut, noReviewOnly)) visible.add(group);
             }
         }
         counts[3] = visible.size();

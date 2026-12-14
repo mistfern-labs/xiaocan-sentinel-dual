@@ -302,7 +302,18 @@ public class SettingsActivity extends Activity {
             p.edit().putBoolean("switch_keyword", checked).apply();
             toast(checked ? "已开启关键词提醒" : "已关闭关键词提醒");
         }, out -> swKw = out));
+        box.addView(switchRow("双返独立提醒", "首巡静默，新增双方有货的美团候选门店时提醒",
+                p.getBoolean("pair_new", false), (btn, checked) -> setPairAlert("pair_new", checked), null));
+        box.addView(switchRow("双返补货提醒", "一方售罄后恢复双方有货时提醒，需开启后台监听",
+                p.getBoolean("pair_restock", false), (btn, checked) -> setPairAlert("pair_restock", checked), null));
         return box;
+    }
+
+    void setPairAlert(String key, boolean checked) {
+        SharedPreferences.Editor editor = p.edit().putBoolean(key, checked);
+        if (!checked && !p.getBoolean(key.equals("pair_new") ? "pair_restock" : "pair_new", false))
+            editor.remove("pair_snapshot");
+        editor.apply();
     }
 
     LinearLayout switchRow(String title, String sub, boolean checked, android.widget.CompoundButton.OnCheckedChangeListener l,
@@ -329,7 +340,7 @@ public class SettingsActivity extends Activity {
         sw.setChecked(checked);
         sw.setOnCheckedChangeListener(l);
         row.addView(sw);
-        out.accept(sw);
+        if (out != null) out.accept(sw);
         return row;
     }
 
