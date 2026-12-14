@@ -37,6 +37,8 @@ import java.util.concurrent.Executors;
  */
 public class PollService extends Service {
 
+    static final String CH_PAIR_PRIORITY = "xc_pair_priority";
+    static final int PAIR_PRIORITY_ID = 1104;
     public static final String CH_ALERT = "xc_alert";
     public static final String CH_SERVICE = "xc_service";
     public static final String CH_SYS = "xc_sys";
@@ -827,8 +829,18 @@ public class PollService extends Service {
     }
 
     // ---------- 通知 ----------
+    static void createPairChannel(NotificationManager manager) {
+        NotificationChannel channel = new NotificationChannel(CH_PAIR_PRIORITY,
+                "双返上架重点提醒", NotificationManager.IMPORTANCE_HIGH);
+        channel.setDescription("新增小蚕和歪麦双方有名额的候选门店");
+        channel.setVibrationPattern(new long[]{0, 260, 160, 420});
+        channel.enableVibration(true);
+        manager.createNotificationChannel(channel);
+    }
+
     void createChannels() {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        createPairChannel(nm);
         nm.createNotificationChannel(new NotificationChannel(CH_ALERT, "活动提醒", NotificationManager.IMPORTANCE_HIGH));
         nm.createNotificationChannel(new NotificationChannel(CH_SERVICE, "监控服务", NotificationManager.IMPORTANCE_LOW));
         nm.createNotificationChannel(new NotificationChannel(CH_SYS, "系统提醒", NotificationManager.IMPORTANCE_DEFAULT));
@@ -884,7 +896,8 @@ public class PollService extends Service {
     }
 
     void checkPairs(SharedPreferences prefs, String scope, JSONArray list) throws Exception {
-        boolean fresh = prefs.getBoolean("pair_new", false);
+        boolean priority = prefs.getBoolean("pair_priority", false);
+        boolean fresh = priority || prefs.getBoolean("pair_new", false);
         boolean restock = prefs.getBoolean("pair_restock", false);
         if (!fresh && !restock) return;
         List<CardAdapter.Card> cards = new ArrayList<>();
@@ -910,7 +923,12 @@ public class PollService extends Service {
         for (StorePairs.Group group : StorePairs.find(cards)) changes.observe(group);
         if (!running || !stillSelected(prefs, scope)) return;
         prefs.edit().putString(field, changes.snapshot.toString()).apply();
-        if (fresh) notifyPairs(1101, "新增双返候选", changes.added);
+        if (priority && !changes.added.isEmpty()) {
+            notifySummary(PAIR_PRIORITY_ID, PairAlerts.priorityTitle(changes.added),
+                    String.join("、", changes.added) + " · 双方有名额，请核对分店与叠加资格", true);
+        } else if (fresh) {
+            notifyPairs(1101, "新增双返候选", changes.added);
+        }
         if (restock) notifyPairs(1102, "双返候选补货", changes.restocked);
     }
 
@@ -923,9 +941,11 @@ public class PollService extends Service {
 
     void notifySummary(int id, String title, String detail, boolean pairs) {
         Intent open = new Intent(this, HomeActivity.class).putExtra("show_pairs", pairs);
-        Notification notification = new Notification.Builder(this, CH_ALERT)
+        boolean priority = id == PAIR_PRIORITY_ID;
+        Notification notification = new Notification.Builder(this, priority ? CH_PAIR_PRIORITY : CH_ALERT)
                 .setSmallIcon(R.drawable.ic_app)
-                .setContentTitle(locationTitle + " · " + title)
+                .setContentTitle(priority ? title : locationTitle + " · " + title)
+                .setSubText(priority ? locationTitle : null)
                 .setContentText(detail)
                 .setStyle(new Notification.BigTextStyle().bigText(detail))
                 .setContentIntent(PendingIntent.getActivity(this, id, open, PendingIntent.FLAG_IMMUTABLE))

@@ -69,6 +69,8 @@ public class PairTest {
         assert poll(state, "A", group).restocked.isEmpty();
         assert poll(state, "B", group).added.isEmpty();
 
+        assert PairAlerts.priorityTitle(java.util.Arrays.asList("甲店")).equals("双返上架 · 甲店");
+        assert PairAlerts.priorityTitle(java.util.Arrays.asList("甲店", "乙店")).equals("双返上架 · 甲店 等 2 家");
         JSONObject shop = new JSONObject().put("shopName", "示例南店");
         JSONObject sku = new JSONObject().put("takeawayPlatform", "meituan").put("meituanRatio", "3000");
         for (String type : new String[]{"overbear_food_no_evaluate", "return_money_food", "overbear_food_star_word", ""}) {

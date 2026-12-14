@@ -372,6 +372,21 @@ public class SettingsActivity extends Activity {
                         p.edit().putBoolean("alert_nearby", checked).apply(), null));
         box.addView(switchRow("双返独立提醒", "首巡静默，新增双方有货的美团候选门店时提醒",
                 p.getBoolean("pair_new", false), (btn, checked) -> setPairAlert("pair_new", checked), null));
+        box.addView(switchRow("双返上架重点提醒", "双方有货时优先显示店名，独立响铃和振动。可单独开启，首巡静默，不重复发双返上新",
+                p.getBoolean("pair_priority", false), (btn, checked) -> setPairAlert("pair_priority", checked), null));
+        TextView channel = StorePairs.text(box, "设置重点提醒铃声、振动与横幅  ›", 13, 0xff075b99, 0, true);
+        channel.setGravity(16);
+        channel.setMinHeight(StorePairs.dp(this, 44));
+        channel.setOnClickListener(v -> {
+            PollService.createPairChannel(getSystemService(android.app.NotificationManager.class));
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
+                        .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, PollService.CH_PAIR_PRIORITY));
+            } catch (android.content.ActivityNotFoundException unavailable) {
+                openAppSettings();
+            }
+        });
         box.addView(switchRow("双返补货提醒", "一方售罄后恢复双方有货时提醒，需开启后台监听",
                 p.getBoolean("pair_restock", false), (btn, checked) -> setPairAlert("pair_restock", checked), null));
         return box;
@@ -379,7 +394,11 @@ public class SettingsActivity extends Activity {
 
     void setPairAlert(String key, boolean checked) {
         SharedPreferences.Editor editor = p.edit().putBoolean(key, checked);
-        if (!checked && !p.getBoolean(key.equals("pair_new") ? "pair_restock" : "pair_new", false))
+        boolean anyEnabled = checked;
+        for (String other : new String[]{"pair_new", "pair_priority", "pair_restock"}) {
+            if (!key.equals(other) && p.getBoolean(other, false)) anyEnabled = true;
+        }
+        if (!anyEnabled)
             editor.remove("pair_snapshot").putLong("pair_epoch", System.currentTimeMillis());
         editor.apply();
     }

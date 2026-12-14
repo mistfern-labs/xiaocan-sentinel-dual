@@ -24,6 +24,10 @@ final class PairAlerts {
         snapshot = baseline ? new JSONObject().put("region", region) : previous;
     }
 
+    static String priorityTitle(List<String> stores) {
+        return "双返上架 · " + stores.get(0) + (stores.size() > 1 ? " 等 " + stores.size() + " 家" : "");
+    }
+
     void observe(StorePairs.Group group) throws JSONException {
         Card first = group.first();
         String key = String.valueOf(Rates.stableId(StorePairs.name(first.name) + "|"

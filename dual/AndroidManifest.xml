@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.xiaocan.sentinel.dual"
-    android:versionCode="39"
-    android:versionName="1.10.17-dual">
+    android:versionCode="40"
+    android:versionName="1.10.18-dual">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
