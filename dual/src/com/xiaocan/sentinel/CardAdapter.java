@@ -30,6 +30,10 @@ public class CardAdapter extends BaseAdapter {
         String distText;
         float meters = Float.POSITIVE_INFINITY;
 
+        boolean unavailable() {
+            return !notStarted && (quota == 0 || quota == MonitorData.OMITTED);
+        }
+
         boolean soldOut() {
             return !notStarted && quota == 0;
         }
@@ -153,7 +157,7 @@ public class CardAdapter extends BaseAdapter {
         for (Card card : all) {
             if (!matchesPlatform(card.platform) || !withinRange(card.meters)) continue;
             if (noReviewOnly && !card.noReview) continue;
-            if (hideSoldOut && card.soldOut()) continue;
+            if (hideSoldOut && card.unavailable()) continue;
             if (favoritesOnly && !favorites.contains(storeKey(card))) continue;
             if (!query.isEmpty() && !norm(card.name).contains(query)) continue;
             int type = card.percent ? 2 : 1;
@@ -253,7 +257,7 @@ public class CardAdapter extends BaseAdapter {
 
         h.pbQuota.setVisibility(card.quota < 0 ? View.GONE : View.VISIBLE);
         h.pbQuota.setProgress(card.notStarted ? 0 : card.quotaPct);
-        h.tvQuota.setText(card.notStarted ? "未开抢" : card.quota<0?"平台未提供名额":(card.quota > 0 ? "还剩 " + card.quota + " 份" : "已抢光"));
+        h.tvQuota.setText(card.notStarted ? "未开抢" : MonitorData.quotaLabel(card.quota));
         h.tvQuota.setTextColor(card.notStarted ? 0xFF1478BE : (card.quota > 0 ? (card.quota <= 3 ? 0xFFFF3B30 : 0xFF0871C4) : 0xFFBBBBBB));
 
         v.setOnClickListener(v1 -> {

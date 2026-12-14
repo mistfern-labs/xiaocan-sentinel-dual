@@ -6,8 +6,33 @@ import java.util.*;
 import org.json.*;
 
 final class MonitorData {
+    static final int UNKNOWN = -1;
+    static final int OMITTED = -2;
+    private static final String[] COUNT_FIELDS = {
+        "left_number", "leftNumber", "surplusNumber", "surplus_number", "inventory"
+    };
+
     static int quota(JSONObject item) {
-        for (String field : new String[]{"left_number", "leftNumber", "surplusNumber", "surplus_number", "inventory"}) {
+        int explicit = explicitQuota(item);
+        if (explicit >= 0) return explicit;
+        // Only the fixed feed omits this scalar. An absent count is not a measured zero.
+        if (item.optInt("source") != 1 || item.optLong("promotion_id") <= 0
+                || item.optBoolean("waimai") || item.optBoolean("rate_card")
+                || !item.has("user_rebate") || !item.has("store_platform")
+                || !item.has("platform_promotion_status")) return UNKNOWN;
+        for (String field : COUNT_FIELDS) if (item.has(field)) return UNKNOWN;
+        if (item.has("meituan_left_number") || item.has("eleme_left_number")) return UNKNOWN;
+        return OMITTED;
+    }
+
+    static String quotaLabel(int quota) {
+        if (quota == OMITTED) return "暂无可抢名额";
+        if (quota < 0) return "平台未提供名额";
+        return quota == 0 ? "已抢光" : "还剩 " + quota + " 份";
+    }
+
+    static int explicitQuota(JSONObject item) {
+        for (String field : COUNT_FIELDS) {
             int value = count(item, field);
             if (value >= 0) return value;
         }

@@ -44,7 +44,7 @@ final class StorePairs {
 
         boolean accepts(Card fixed, Card rate) {
             if (noReviewOnly && (!fixed.noReview || !rate.noReview)) return false;
-            if (hideSoldOut && (fixed.soldOut() || rate.soldOut())) return false;
+            if (hideSoldOut && (fixed.unavailable() || rate.unavailable())) return false;
             if (requireStock && (!available(fixed) || !available(rate))) return false;
             return !requireProfit || net(fixed, rate) < 0;
         }
@@ -228,7 +228,11 @@ final class StorePairs {
                         lp.topMargin=dp(ctx,7);results.addView(panel,lp);
                         long part=Estimate.portion(amount,r.bp,r.cap);
                         String cap=r.cap>0?" · 封顶 ¥"+Estimate.money(r.cap):"";
-                        String status=f.quota==0||r.quota==0?" · 已抢光":f.notStarted||r.notStarted?" · 未开抢":"";
+                        String status = "";
+                        if (f.notStarted || r.notStarted) status = " · 未开抢";
+                        else if (f.soldOut() || r.soldOut()) status = " · 已抢光";
+                        else if (f.unavailable() || r.unavailable()) status = " · 暂无可抢名额";
+                        else if (f.quota < 0 || r.quota < 0) status = " · 平台未提供名额";
                         if (group.bestAt(f, r, amount, best)) text(panel,"预计最佳档位",13,0xff075b9e,1,true);
                         text(panel,"歪麦 "+r.rebateText+cap+status,12,0xff436889,1,false);
                         text(panel,Estimate.result(amount,fixed,r.bp,r.cap),19,Estimate.color(amount,fixed,r.bp,r.cap),3,true);
@@ -274,7 +278,7 @@ final class StorePairs {
         parent.addView(v,new LinearLayout.LayoutParams(0,-2,weight));return v;
     }
     static String detail(Card c){
-        String left=c.notStarted?"未开抢":c.quota<0?"平台未提供名额":c.quota==0?"已抢光":"剩 "+c.quota+" 份";
+        String left=c.notStarted?"未开抢":MonitorData.quotaLabel(c.quota);
         String time=c.timeText==null?"":c.timeText.replace("比例返 · ","").replace("比例返","");
         return left+(c.noReview?"  ·  无需评价":"")+(time.isEmpty()?"":"  ·  "+time)+(!c.percent&&c.extraText!=null?"  ·  "+c.extraText:"");
     }

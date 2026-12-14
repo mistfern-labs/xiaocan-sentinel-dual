@@ -27,6 +27,19 @@ public class MonitorTest {
         assert MonitorData.quota(new JSONObject().put("store_platform", 1)
                 .put("eleme_left_number", 9).put("meituan_left_number", 3)) == 3;
 
+        JSONObject feed = new JSONObject().put("source", 1).put("promotion_id", 123)
+                .put("store_platform", 1).put("platform_promotion_status", 1).put("user_rebate", 500);
+        assert MonitorData.quota(feed) == MonitorData.OMITTED;
+        CardAdapter.Card card = new CardAdapter.Card();
+        card.quota = MonitorData.quota(feed);
+        assert card.unavailable() && !card.soldOut();
+        card.notStarted = true;
+        assert !card.unavailable();
+        assert MonitorData.quota(feed.put("left_number", 0)) == 0;
+        assert MonitorData.quota(feed.put("left_number", 7)) == 7;
+        assert MonitorData.quota(feed.put("left_number", JSONObject.NULL)) == MonitorData.UNKNOWN;
+        feed.remove("left_number");
+        assert MonitorData.quota(feed.put("rate_card", true)) == MonitorData.UNKNOWN;
         JSONObject sku = new JSONObject().put("takeawayPlatform", "meituan").put("meituanRatio", "3000");
         JSONArray plans = new JSONArray().put(sku);
         JSONObject shop = new JSONObject().put("shopName", "示例餐厅").put("surplusNumber", 4)

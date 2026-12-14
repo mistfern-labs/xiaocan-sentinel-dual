@@ -682,7 +682,7 @@ public class PollService extends Service {
                 st.store = v.optString("store", "");
                 st.rebate = v.optInt("rebate", 0);
                 st.orderMoney = v.optInt("om", 0);
-                st.quota = v.optInt("quota", 0);
+                st.quota = v.optInt("quota", MonitorData.UNKNOWN);
                 st.fs = v.optLong("fs", 0);
                 st.ls = v.optLong("ls", v.optLong("fs", 0));
                 if (st.ls == 0) st.ls = System.currentTimeMillis() / 1000;
@@ -757,7 +757,7 @@ public class PollService extends Service {
 
     void notifyAlert(String title, String storeName, int quota, String extra) {
         String text = storeName + (extra == null || extra.isEmpty() ? "" : " · " + extra)
-                + (quota > 0 ? " · 还剩" + quota + "份" : quota == 0 ? " · 暂无名额" : " · 平台未提供名额");
+                + (extra != null && extra.endsWith(" 开抢") ? "" : " · " + MonitorData.quotaLabel(quota));
         Notification.Builder b = new Notification.Builder(this, CH_ALERT)
                 .setSmallIcon(R.drawable.ic_app)
                 .setContentTitle(locationTitle + " · " + title)
@@ -815,7 +815,7 @@ public class PollService extends Service {
             card.percent = item.optBoolean("rate_card");
             if (card.percent && !item.optBoolean("waimai")) continue;
             card.notStarted = isNotStarted(item);
-            card.quota = item.optInt("left_number", -1);
+            card.quota = MonitorData.quota(item);
             StorePairs.identify(card, store);
             cards.add(card);
         }
