@@ -16,8 +16,18 @@ final class MonitorData {
         return quota == 0 ? "已抢光" : "还剩 " + quota + " 份";
     }
 
-    // A missing count is never evidence of a sellout, even on a fixed-rebate feed.
     static int quota(JSONObject item) {
+        int explicit = explicitQuota(item);
+        if (explicit >= 0) return explicit;
+        // The Xiaocan fixed feed omits zero. Null and malformed values are not omissions.
+        if (item.optLong("promotion_id") <= 0 || !item.has("user_rebate")
+                || item.optBoolean("rate_card") || item.optBoolean("waimai")) return UNKNOWN;
+        for (String field : COUNT_FIELDS) if (item.has(field)) return UNKNOWN;
+        if (item.has("meituan_left_number") || item.has("eleme_left_number")) return UNKNOWN;
+        return PollService.isNotStarted(item) ? UNKNOWN : 0;
+    }
+
+    static int explicitQuota(JSONObject item) {
         for (String field : COUNT_FIELDS) {
             int value = count(item, field);
             if (value >= 0) return value;

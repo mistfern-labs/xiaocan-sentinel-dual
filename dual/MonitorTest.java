@@ -29,19 +29,30 @@ public class MonitorTest {
 
         JSONObject feed = new JSONObject().put("source", 1).put("promotion_id", 123)
                 .put("store_platform", 1).put("platform_promotion_status", 1).put("user_rebate", 500);
+        assert MonitorData.quota(feed) == 0;
+        feed.put("start_timestamp", System.currentTimeMillis() / 1000 + 3600);
         assert MonitorData.quota(feed) == MonitorData.UNKNOWN;
+        feed.remove("start_timestamp");
+        assert MonitorData.quota(feed.put("inventory", 6)) == 6;
+        feed.remove("inventory");
         CardAdapter.Card card = new CardAdapter.Card();
         card.quota = MonitorData.quota(feed);
-        assert !card.soldOut();
+        assert card.soldOut();
         CardAdapter.Card rate = new CardAdapter.Card();
         rate.quota = 1;
         StorePairs.Group group = new StorePairs.Group();
         group.fixed.add(card);
         group.rates.add(rate);
-        assert group.select(false, false, true, false);
-        assert !group.select(true, false, true, false);
-        card.quota = 0;
         assert !group.select(false, false, true, false);
+        assert group.select(false, false, false, false);
+        assert !group.select(true, false, true, false);
+        PairAlerts first = new PairAlerts("", "test");
+        first.observe(group);
+        card.quota = 3;
+        PairAlerts next = new PairAlerts(first.snapshot.toString(), "test");
+        next.observe(group);
+        assert next.restocked.size() == 1;
+        card.quota = 0;
         card.notStarted = true;
         assert group.select(false, false, true, false);
         card.notStarted = false;

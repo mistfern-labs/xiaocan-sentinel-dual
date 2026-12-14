@@ -38,9 +38,9 @@ final class WmFeed {
   int bp=WmRule.ratio(val(sku,"takeawayPlatform"),val(sku,"meituanRatio"));
   String name=val(o,"shopName"),uid=val(o,"id"),icon=val(o,"logoAddress");
   if(bp==0||name.isEmpty())return;
-  int quota = MonitorData.quota(sku);
+  int quota = MonitorData.explicitQuota(sku);
   JSONArray plans = o.optJSONArray("overbearfoodList");
-  if (quota < 0 && plans != null && plans.length() == 1) quota = MonitorData.quota(o);
+  if (quota < 0 && plans != null && plans.length() == 1) quota = MonitorData.explicitQuota(o);
   int cap=WmRule.hundredths(val(sku,"maxReturnMoney"));
   String time=val(sku,"releaseTimeQuantum");
   String rule=switch(val(sku,"mealType")){

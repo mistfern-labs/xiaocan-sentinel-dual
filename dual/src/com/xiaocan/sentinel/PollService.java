@@ -399,7 +399,8 @@ public class PollService extends Service {
                 st.store = storeName;
                 st.rebate = rebate;
                 st.orderMoney = orderMoney;
-                if (quota >= 0 || isNew) st.quota = quota;
+                if (upcoming) st.quota = MonitorData.UNKNOWN;
+                else if (quota >= 0 || isNew) st.quota = quota;
                 if (quota == 0) st.notifiedRestock = false;
             }
 
