@@ -304,6 +304,12 @@ public class SettingsActivity extends Activity {
             p.edit().putBoolean("switch_keyword", checked).apply();
             toast(checked ? "已开启关键词提醒" : "已关闭关键词提醒");
         }, out -> swKw = out));
+        box.addView(switchRow("收藏门店提醒", "按首页星标提醒上新、开抢和补货，可独立于全部上新和关键词开启",
+                p.getBoolean("alert_saved", false), (btn, checked) ->
+                        p.edit().putBoolean("alert_saved", checked).apply(), null));
+        box.addView(switchRow("普通提醒限 3.5 公里", "全部上新、关键词和收藏仅提醒当前巡检地址附近的店，距离未知时跳过。双返和金额差不受限",
+                p.getBoolean("alert_nearby", false), (btn, checked) ->
+                        p.edit().putBoolean("alert_nearby", checked).apply(), null));
         box.addView(switchRow("双返独立提醒", "首巡静默，新增双方有货的美团候选门店时提醒",
                 p.getBoolean("pair_new", false), (btn, checked) -> setPairAlert("pair_new", checked), null));
         box.addView(switchRow("双返补货提醒", "一方售罄后恢复双方有货时提醒，需开启后台监听",

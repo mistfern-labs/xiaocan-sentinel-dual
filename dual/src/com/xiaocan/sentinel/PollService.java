@@ -322,6 +322,24 @@ public class PollService extends Service {
         } catch (Exception e) { return minutesMs(5); }
     }
 
+    static boolean nearby(JSONObject item) {
+        double meters = item.optDouble("distance", -1);
+        if (meters < 0) return CardAdapter.distanceMeters(item.optString("rate_distance")) <= 3500;
+        return meters <= 3500;
+    }
+
+    static boolean savedStore(Set<String> keys, JSONObject item, JSONObject store) {
+        if (keys.isEmpty()) return false;
+        CardAdapter.Card card = new CardAdapter.Card();
+        card.platform = store.optInt("store_platform", item.optInt("store_platform"));
+        card.name = store.optString("name", "");
+        card.percent = item.optBoolean("rate_card");
+        card.wm = card.percent && item.optBoolean("waimai");
+        StorePairs.identify(card, store);
+        return (!card.name.trim().isEmpty() || !card.poi.isEmpty() || !card.localId.isEmpty())
+                && keys.contains(CardAdapter.storeKey(card));
+    }
+
     void handleSuccess(JSONArray list) {
         try {
             ensureStateLoaded();
@@ -329,6 +347,11 @@ public class PollService extends Service {
             SharedPreferences p = getSharedPreferences(getPackageName(), MODE_PRIVATE);
             boolean chkAll = p.getBoolean("switch_all", true);
             boolean chkKeyword = p.getBoolean("switch_keyword", true);
+            boolean localOnly = p.getBoolean("alert_nearby", false);
+            Set<String> saved = p.getBoolean("alert_saved", false)
+                    ? getSharedPreferences("favorite_stores", MODE_PRIVATE)
+                            .getStringSet("stores", java.util.Collections.emptySet())
+                    : java.util.Collections.emptySet();
             String[] keywords = getKeywords();
             int minRebate = parseInt(p.getString("min_rebate_fen", "0"), 0);
             int openLeadMin = Math.max(0, Math.min(60, parseInt(p.getString("open_lead_min", "5"), 5)));
@@ -379,8 +402,11 @@ public class PollService extends Service {
 
                 boolean platOk = plats.isEmpty() || plats.contains(String.valueOf(platform));
                 boolean rebateOk = minRebate <= 0 || (it.optBoolean("rate_card")?it.optInt("cap_fen"):rebate) >= minRebate;
-                boolean allEligible = chkAll && platOk && rebateOk;
-                boolean keywordHit = chkKeyword && keywords.length > 0 && hitKeyword(storeName, keywords);
+                boolean inRange = !localOnly || nearby(it);
+                boolean allEligible = inRange && chkAll && platOk && rebateOk;
+                boolean favoriteHit = inRange && savedStore(saved, it, store);
+                boolean targeted = favoriteHit || (inRange && chkKeyword && keywords.length > 0 && hitKeyword(storeName, keywords));
+                String reason = favoriteHit ? "收藏门店" : "关键词";
                 String chip = it.optBoolean("rate_card")?(it.optBoolean("waimai")?"歪麦 ":"小蚕 ")+Rates.label(it)+" "+it.optString("rate_cap"):chipText(orderMoney, rebate);
 
                 // 活动上线提醒：未开抢也通知，但标题和正文都明确标注，不再伪装成可抢。
@@ -390,26 +416,26 @@ public class PollService extends Service {
                         // 上线时已经进入提前提醒窗口，则这条“未开抢”本身就是开抢预告，不重复再推。
                         if (upcoming && nowSec >= startTs - openLeadMin * 60L) st.notifiedOpen = true;
                         batchNew.add(new String[]{storeName, chip, String.valueOf(quota), startText, String.valueOf(upcoming)});
-                    } else if (keywordHit) {
+                    } else if (targeted) {
                         st.notifiedNew = true;
                         if (upcoming) {
-                            notifyAlert("🕒 关键词上新未开抢 · " + chip, storeName, quota, startText + " 开抢");
+                            notifyAlert("🕒 " + reason + "上新未开抢 · " + chip, storeName, quota, startText + " 开抢");
                             if (nowSec >= startTs - openLeadMin * 60L) st.notifiedOpen = true;
                         } else if (quota > 0) {
-                            notifyAlert("🎯 关键词上新 · " + chip, storeName, quota);
+                            notifyAlert("🎯 " + reason + "上新 · " + chip, storeName, quota);
                         }
                     }
                 }
                 // 未开抢阶段的名额变化不误报“补货”。
-                if (!baseline && !isNew && keywordHit && !upcoming
+                if (!baseline && !isNew && targeted && !upcoming
                         && st.quota == 0 && quota > 0 && !st.notifiedRestock) {
                     st.notifiedRestock = true;
-                    notifyAlert("🎯 关键词补货 · " + chip, storeName, quota);
+                    notifyAlert("🎯 " + reason + "补货 · " + chip, storeName, quota);
                 }
 
                 // 只对“曾确认未开抢”的活动响一次；避免每日刷新把已开抢活动重复当成开抢。
                 if (!baseline && !st.notifiedOpen && startTs > 0
-                        && (allEligible || keywordHit)) {
+                        && (allEligible || targeted)) {
                     long remindAt = startTs - openLeadMin * 60L;
                     if (upcoming && nowSec < remindAt) {
                         st.awaitingOpen = true;
