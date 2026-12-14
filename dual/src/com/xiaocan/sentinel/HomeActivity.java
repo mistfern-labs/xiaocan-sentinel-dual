@@ -216,7 +216,10 @@ public class HomeActivity extends Activity {
 
         findViewById(R.id.btnRefresh).setOnClickListener(v -> locateAndFetch());
         findViewById(R.id.btnSettings).setOnClickListener(v ->
-                startActivity(new Intent(this, SettingsActivity.class)));
+                {
+                    startActivity(new Intent(this, SettingsActivity.class).putExtra("origin", Motion.origin(v)));
+                    overridePendingTransition(0, 0);
+                });
 
         if (!p.getBoolean("onboarded", false)) {
             startActivity(new Intent(this, OnboardingActivity.class));

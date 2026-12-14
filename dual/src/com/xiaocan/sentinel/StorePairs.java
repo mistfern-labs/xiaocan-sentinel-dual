@@ -170,11 +170,13 @@ final class StorePairs {
         calc.setBackgroundResource(R.drawable.bg_rate);
         calc.setGravity(17);calc.setMinWidth(dp(ctx,58));calc.setMinHeight(dp(ctx,44));
         calc.setContentDescription("计算"+first.name+"的返现");
-        Motion.press(calc);calc.setOnClickListener(v->calculator(ctx,g));
+        Motion.press(calc);calc.setOnClickListener(v->calculator(ctx,g,v));
         LinearLayout actions = new LinearLayout(ctx);
         box.addView(actions);
         adapter.bindActions(actions, first, g);
-        text(box,g.rates.get(0).wm?"小蚕实付返 + 歪麦比例返 · 叠加未确认":"假设同单可叠加，实际以活动规则为准",12,0xff436888,10,false);
+        TextView note=text(box,g.rates.get(0).wm?"小蚕实付返 + 歪麦比例返 · 叠加未确认":"假设同单可叠加，实际以活动规则为准",12,0xff365e80,0,false);
+        note.setBackgroundResource(R.drawable.bg_logo);
+        note.setPadding(dp(ctx,10),dp(ctx,7),dp(ctx,10),dp(ctx,7));
         long best = g.bestAvailable(0);
         for(Card f:g.fixed){
             if (g.rates.stream().noneMatch(rate -> g.accepts(f, rate))) continue;
@@ -190,7 +192,7 @@ final class StorePairs {
                 text(left,r.extraText==null?"":r.extraText,12,0xff446889,2,false);
                 if (g.bestAt(f, r, 0, best)) text(left,"预计最佳 · 按门槛",12,0xff075b9e,3,true);
                 String outcome=Estimate.result(f.threshold,f.rebateVal,r.bp,r.cap);
-                text(right,outcome,16,Estimate.color(f.threshold,f.rebateVal,r.bp,r.cap),0,true);
+                text(right,outcome,18,Estimate.color(f.threshold,f.rebateVal,r.bp,r.cap),0,true);
                 if(f.threshold>0&&r.bp>0&&r.bp<=10000&&f.rebateVal>0){
                     long part=Estimate.portion(f.threshold,r.bp,r.cap);
                     text(right,Estimate.money(f.threshold)+" − "+Estimate.money(f.rebateVal)+" − "+Estimate.money(part),12,0xff486d90,3,false);
@@ -200,15 +202,31 @@ final class StorePairs {
         }
         return outer;
     }
-    static void calculator(Context ctx,Group group){
+    static void calculator(Context ctx,Group group,View source){
         int pad=dp(ctx,16);
-        LinearLayout root=new LinearLayout(ctx);root.setOrientation(1);root.setPadding(pad,pad,pad,0);
-        text(root,group.first().name,17,0xff123456,0,true);
-        text(root,"订单实付金额（元）",13,0xff426788,12,false);
+        LinearLayout root=new LinearLayout(ctx);root.setOrientation(1);root.setPadding(pad,pad,pad,pad);
+        root.setBackgroundResource(R.drawable.bg_card);
+        LinearLayout bar=new LinearLayout(ctx);bar.setGravity(16);root.addView(bar);
+        LinearLayout heading=column(bar,1);
+        text(heading,"双返试算",20,0xff103e65,0,true);
+        TextView shop=text(heading,group.first().name,13,0xff426788,3,false);
+        shop.setSingleLine();shop.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView done=text(bar,"完成",15,0xff0867a4,0,true);
+        done.setGravity(17);done.setMinWidth(dp(ctx,60));done.setMinHeight(dp(ctx,44));
+        done.setBackgroundResource(R.drawable.offer_link);
+        Motion.press(done);
+        LinearLayout amountRow=new LinearLayout(ctx);
+        amountRow.setGravity(16);amountRow.setBackgroundResource(R.drawable.offer_link);
+        amountRow.setPadding(pad,0,pad,0);
+        LinearLayout.LayoutParams amountSize=new LinearLayout.LayoutParams(-1,-2);
+        amountSize.topMargin=dp(ctx,12);root.addView(amountRow,amountSize);
+        text(amountRow,"订单实付  ¥",14,0xff165484,0,true);
         EditText field=new EditText(ctx);field.setSingleLine(true);
         field.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789."));field.setShowSoftInputOnFocus(false);field.setTextSize(24);field.setTextColor(0xff075b9e);field.setHint("例如 20.50");
         field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        root.addView(field,new LinearLayout.LayoutParams(-1,-2));
+        field.setBackground(null);field.setGravity(21);field.setMinHeight(dp(ctx,54));
+        field.setTypeface(Typeface.DEFAULT_BOLD);
+        amountRow.addView(field,new LinearLayout.LayoutParams(0,-2,1));
         text(root,"每档单独试算，假设小蚕与歪麦可叠加。",12,0xff536c80,2,false);
         ScrollView scroll=new ScrollView(ctx);
         LinearLayout results=new LinearLayout(ctx);results.setOrientation(1);
@@ -232,7 +250,7 @@ final class StorePairs {
                     for(Card r:group.rates){
                         if (group.noReviewOnly && !r.noReview) continue;
                         LinearLayout panel=new LinearLayout(ctx);panel.setOrientation(1);panel.setBackgroundResource(R.drawable.offer_link);
-                        panel.setPadding(pad,10,pad,12);
+                        panel.setPadding(pad,dp(ctx,10),pad,dp(ctx,12));
                         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
                         lp.topMargin=dp(ctx,7);results.addView(panel,lp);
                         long part=Estimate.portion(amount,r.bp,r.cap);
@@ -243,7 +261,7 @@ final class StorePairs {
                         else if (f.quota < 0 || r.quota < 0) status = " · 余量未知";
                         if (group.bestAt(f, r, amount, best)) text(panel,"预计最佳档位",13,0xff075b9e,1,true);
                         text(panel,"歪麦 "+r.rebateText+cap+status,12,0xff436889,1,false);
-                        text(panel,Estimate.result(amount,fixed,r.bp,r.cap),19,Estimate.color(amount,fixed,r.bp,r.cap),3,true);
+                        text(panel,Estimate.result(amount,fixed,r.bp,r.cap),22,Estimate.color(amount,fixed,r.bp,r.cap),3,true);
                         text(panel,"实付 "+Estimate.money(amount)+" − 小蚕 "+Estimate.money(fixed)+" − 歪麦 "+Estimate.money(part),12,0xff36597b,3,false);
                     }
                 }
@@ -279,8 +297,38 @@ final class StorePairs {
                 if(key.equals("退格"))button.setOnLongClickListener(v->{field.setText("");replaceNext[0]=true;return true;});
             }
         }
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(ctx).setView(root).setPositiveButton("完成",null).create();
-        dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        android.util.DisplayMetrics screen=ctx.getResources().getDisplayMetrics();
+        int height=Math.min((int)(screen.heightPixels*.88f),dp(ctx,660));
+        View content=root;
+        if(height<dp(ctx,500) || ctx.getResources().getConfiguration().fontScale>1.3f){
+            // Let the keypad and results scroll together on short screens.
+            root.removeView(scroll);
+            scroll.removeView(results);
+            root.addView(results,3,new LinearLayout.LayoutParams(-1,-2));
+            ScrollView viewport=new ScrollView(ctx);
+            viewport.setFillViewport(true);
+            viewport.addView(root);
+            content=viewport;
+        }
+        final View sheet=content;
+        android.app.Dialog dialog=new android.app.Dialog(ctx){
+            boolean closing;
+            @Override public void cancel(){
+                if(closing)return;
+                closing=true;
+                Motion.collapse(sheet,()->super.cancel());
+            }
+        };
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        dialog.setContentView(sheet);
+        dialog.setCanceledOnTouchOutside(true);
+        done.setOnClickListener(v->dialog.cancel());
+        android.view.Window window=dialog.getWindow();
+        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+        window.setWindowAnimations(0);
+        window.setDimAmount(.32f);
+        window.setLayout(Math.min(screen.widthPixels-dp(ctx,24),dp(ctx,480)),height);
+        Motion.expand(sheet,Motion.origin(source));
         dialog.show();
     }
     static LinearLayout column(LinearLayout parent,int weight){

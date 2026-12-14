@@ -9,6 +9,43 @@ final class Motion {
     ValueAnimator active;
     float blur;
     Motion(View list){this.list=list;}
+    static int[] origin(View source) {
+        int[] point = new int[2];
+        source.getLocationOnScreen(point);
+        point[0] += source.getWidth() / 2;
+        point[1] += source.getHeight() / 2;
+        return point;
+    }
+
+    static void expand(View panel, int[] source) {
+        if (source == null || !ValueAnimator.areAnimatorsEnabled()) return;
+        panel.setAlpha(0);
+        panel.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            public boolean onPreDraw() {
+                panel.getViewTreeObserver().removeOnPreDrawListener(this);
+                int[] where = new int[2];
+                panel.getLocationOnScreen(where);
+                panel.setPivotX(source[0] - where[0]);
+                panel.setPivotY(source[1] - where[1]);
+                panel.setScaleX(.28f);
+                panel.setScaleY(.28f);
+                panel.animate().alpha(1).scaleX(1).scaleY(1).setDuration(310)
+                        .setInterpolator(new PathInterpolator(.18f,.8f,.2f,1)).start();
+                return true;
+            }
+        });
+    }
+
+    static void collapse(View panel, Runnable done) {
+        if (!panel.isLaidOut() || !ValueAnimator.areAnimatorsEnabled()) {
+            done.run();
+            return;
+        }
+        panel.animate().cancel();
+        panel.animate().alpha(0).scaleX(.28f).scaleY(.28f).setDuration(215)
+                .setInterpolator(new PathInterpolator(.45f,0,.8f,.4f)).withEndAction(done).start();
+    }
+
     static void press(View v){
         v.setOnTouchListener((view,e)->{
             int a=e.getActionMasked();

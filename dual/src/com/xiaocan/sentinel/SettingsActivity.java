@@ -69,11 +69,27 @@ public class SettingsActivity extends Activity {
         if (tvLog != null) tvLog.setText(new PollService().readLogStatic(getFilesDir(), 20));
     }
 
+    LinearLayout page;
+    boolean closing;
+
+    @Override public void finish() {
+        if (page == null || getIntent().getIntArrayExtra("origin") == null) {
+            super.finish();
+            return;
+        }
+        if (closing) return;
+        closing = true;
+        Motion.collapse(page, () -> {
+            super.finish();
+            overridePendingTransition(0, 0);
+        });
+    }
+
     void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (18 * getResources().getDisplayMetrics().density);
-        root.setPadding(pad, pad, pad, pad);
+        root.setPadding(pad, 0, pad, pad);
 
         root.addView(card(runCard()));
         root.addView(card(permCard()));
@@ -87,7 +103,7 @@ public class SettingsActivity extends Activity {
 
         TextView tips = new TextView(this);
         tips.setTextSize(12);
-        tips.setTextColor(0xFFB0B0B0);
+        tips.setTextColor(0xFF56738B);
         tips.setLineSpacing(0, 1.3f);
         tips.setText("只读浏览, 不自动下单 · 通知点击直达小蚕 · 连续异常自动暂停");
         tips.setPadding(0, (int) (14 * getResources().getDisplayMetrics().density), 0, 0);
@@ -95,7 +111,48 @@ public class SettingsActivity extends Activity {
 
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
         sv.addView(root);
-        setContentView(sv);
+        page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(0xfff2f7fc);
+        LinearLayout header = new LinearLayout(this);
+        header.setBackgroundResource(R.drawable.bg_header);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(pad, 0, pad, StorePairs.dp(this, 10));
+        page.addView(header);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(16);
+        header.addView(top);
+        TextView back = StorePairs.text(top, "‹  返回", 15, 0xff075b99, 0, true);
+        back.setMinHeight(StorePairs.dp(this, 52));
+        back.setGravity(16);
+        back.setOnClickListener(v -> finish());
+        Motion.press(back);
+        TextView title = StorePairs.text(top, "监听设置", 20, 0xff123e62, 0, true);
+        title.setGravity(17);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(new View(this), StorePairs.dp(this, 52), 1);
+        LinearLayout links = new LinearLayout(this);
+        header.addView(links);
+        String[] names = {"状态", "提醒", "关键词", "时段", "动态"};
+        int[] targets = {0, 2, 4, 7, 8};
+        for (int i = 0; i < names.length; i++) {
+            View section = root.getChildAt(targets[i]);
+            TextView link = StorePairs.text(links, names[i], 13, 0xff075b99, 0, true);
+            link.setGravity(17);
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, StorePairs.dp(this, 40), 1);
+            size.setMarginEnd(StorePairs.dp(this, 3));
+            link.setLayoutParams(size);
+            link.setBackgroundResource(R.drawable.offer_link);
+            Motion.press(link);
+            link.setOnClickListener(v -> {
+                int y = section.getTop() - StorePairs.dp(this, 10);
+                if (android.animation.ValueAnimator.areAnimatorsEnabled()) sv.smoothScrollTo(0, y);
+                else sv.scrollTo(0, y);
+            });
+        }
+        page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(page);
+        Motion.expand(page, getIntent().getIntArrayExtra("origin"));
     }
 
     LinearLayout card(View inner) {
@@ -125,11 +182,11 @@ public class SettingsActivity extends Activity {
         tvRunTitle = new TextView(this);
         tvRunTitle.setTextSize(17);
         tvRunTitle.setTypeface(null, android.graphics.Typeface.BOLD);
-        tvRunTitle.setTextColor(0xFF1A1A1A);
+        tvRunTitle.setTextColor(0xFF103E65);
         info.addView(tvRunTitle);
         tvRunSub = new TextView(this);
         tvRunSub.setTextSize(12);
-        tvRunSub.setTextColor(0xFF9A9A9A);
+        tvRunSub.setTextColor(0xFF506F88);
         tvRunSub.setText("启动后自动巡检上新并推送");
         info.addView(tvRunSub);
         box.addView(info);
@@ -141,6 +198,9 @@ public class SettingsActivity extends Activity {
         tvRunBtn.setTypeface(null, android.graphics.Typeface.BOLD);
         tvRunBtn.setPadding((int) (26 * getResources().getDisplayMetrics().density), 10,
                 (int) (26 * getResources().getDisplayMetrics().density), 10);
+        tvRunBtn.setGravity(17);
+        tvRunBtn.setMinHeight(StorePairs.dp(this, 44));
+        Motion.press(tvRunBtn);
         tvRunBtn.setOnClickListener(v -> toggleRun());
         box.addView(tvRunBtn);
         return box;
@@ -240,12 +300,12 @@ public class SettingsActivity extends Activity {
         info.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView t1 = new TextView(this);
         t1.setTextSize(14);
-        t1.setTextColor(0xFF333333);
+        t1.setTextColor(0xFF153955);
         t1.setText(title);
         info.addView(t1);
         TextView t2 = new TextView(this);
-        t2.setTextSize(11);
-        t2.setTextColor(0xFFA0A0A0);
+        t2.setTextSize(12);
+        t2.setTextColor(0xFF547089);
         t2.setText(sub);
         info.addView(t2);
         row.addView(info);
@@ -335,12 +395,12 @@ public class SettingsActivity extends Activity {
         info.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView t1 = new TextView(this);
         t1.setTextSize(14);
-        t1.setTextColor(0xFF333333);
+        t1.setTextColor(0xFF153955);
         t1.setText(title);
         info.addView(t1);
         TextView t2 = new TextView(this);
-        t2.setTextSize(11);
-        t2.setTextColor(0xFFA0A0A0);
+        t2.setTextSize(12);
+        t2.setTextColor(0xFF547089);
         t2.setText(sub);
         info.addView(t2);
         row.addView(info);
@@ -372,7 +432,7 @@ public class SettingsActivity extends Activity {
         kwInput.setSingleLine();
         kwInput.setBackgroundResource(R.drawable.bg_search);
         kwInput.setPadding(16, 10, 16, 10);
-        kwInput.setTextColor(0xFF333333);
+        kwInput.setTextColor(0xFF153955);
         kwInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
         LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         addRow.addView(kwInput, klp);
@@ -392,7 +452,7 @@ public class SettingsActivity extends Activity {
 
         TextView hint = new TextView(this);
         hint.setTextSize(11);
-        hint.setTextColor(0xFFB0B0B0);
+        hint.setTextColor(0xFF56738B);
         hint.setText("模糊匹配: 忽略括号/中点/空格差异, 「茶百道」也能命中「茶百道(石排店)」");
         hint.setPadding(0, (int) (8 * getResources().getDisplayMetrics().density), 0, 0);
         box.addView(hint);
@@ -572,7 +632,7 @@ public class SettingsActivity extends Activity {
         box.addView(row);
         TextView hint = new TextView(this);
         hint.setTextSize(11);
-        hint.setTextColor(0xFFB0B0B0);
+        hint.setTextColor(0xFF56738B);
         hint.setText("巡检间隔自带随机抖动, 更像真人浏览 (上限 60 分钟)");
         hint.setPadding(0, (int) (6 * getResources().getDisplayMetrics().density), 0, 0);
         box.addView(hint);
@@ -584,8 +644,8 @@ public class SettingsActivity extends Activity {
         scope.setPadding(0, (int) (12 * getResources().getDisplayMetrics().density), 0, 0);
         box.addView(scope);
         TextView hint2 = new TextView(this);
-        hint2.setTextSize(11);
-        hint2.setTextColor(0xFFB0B0B0);
+        hint2.setTextSize(12);
+        hint2.setTextColor(0xFF56738B);
         hint2.setText("每轮查询一个地址，多地址轮流巡检；歪麦匿名查询最多两页");
         hint2.setPadding(0, (int) (6 * getResources().getDisplayMetrics().density), 0, 0);
         box.addView(hint2);
@@ -613,7 +673,7 @@ public class SettingsActivity extends Activity {
         box.addView(seekOpen);
         TextView openHint = new TextView(this);
         openHint.setTextSize(11);
-        openHint.setTextColor(0xFFB0B0B0);
+        openHint.setTextColor(0xFF56738B);
         openHint.setText("活动上线但未开抢时会单独提醒，并明确标注未开抢");
         box.addView(openHint);
         return box;
@@ -651,7 +711,7 @@ public class SettingsActivity extends Activity {
         quietBox.addView(row);
         TextView hint = new TextView(this);
         hint.setTextSize(11);
-        hint.setTextColor(0xFFB0B0B0);
+        hint.setTextColor(0xFF56738B);
         hint.setText("格式 HH:mm，可跨午夜。起止时间相同表示全天静默。");
         TextView save = StorePairs.text(quietBox, "保存时段", 14, 0xff0874bc, 10, true);
         save.setOnClickListener(v -> saveQuiet());
@@ -664,7 +724,7 @@ public class SettingsActivity extends Activity {
     EditText timeInput() {
         EditText et = new EditText(this);
         et.setTextSize(14);
-        et.setTextColor(0xFF333333);
+        et.setTextColor(0xFF153955);
         et.setSingleLine();
         et.setBackgroundResource(R.drawable.bg_search);
         et.setPadding(14, 10, 14, 10);
@@ -722,9 +782,9 @@ public class SettingsActivity extends Activity {
     TextView secTitle(String s) {
         TextView tv = new TextView(this);
         tv.setText(s);
-        tv.setTextSize(15);
+        tv.setTextSize(16);
         tv.setTypeface(null, android.graphics.Typeface.BOLD);
-        tv.setTextColor(0xFF1A1A1A);
+        tv.setTextColor(0xFF103E65);
         tv.setPadding(0, 0, 0, (int) (6 * getResources().getDisplayMetrics().density));
         return tv;
     }

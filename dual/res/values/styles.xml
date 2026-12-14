@@ -7,5 +7,10 @@
         <item name="android:navigationBarColor">#FFFFFF</item>
         <item name="android:windowBackground">#DDF3FF</item>
     </style>
+    <style name="SettingsTheme" parent="AppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>
 
