@@ -79,6 +79,11 @@ public class MonitorTest {
         assert result.getJSONObject(1).getInt("left_number") == -1;
         WmFeed.add(shop, sku.put("surplusNumber", 0), new HashSet<>(), result);
         assert result.getJSONObject(2).getInt("left_number") == 0;
+        assert PollService.chipText(1999, 1234).equals("满19.99返12.34");
+        assert PollService.quietAt("23:00", "7:30", "23:00");
+        assert PollService.quietAt("23:00", "7:30", "00:15");
+        assert !PollService.quietAt("23:00", "7:30", "07:30");
+        assert !PollService.quietAt("23:00", "7:30", "22:59");
         System.out.println("PASS quota fallbacks, zero and unknown counts, gap limits, single vs multiple plans");
     }
 }

@@ -436,8 +436,11 @@ public class HomeActivity extends Activity {
                 if(request!=generation)return;
                 XcApi api = buildApi();
                 JSONArray items = api.fetchFeedAll(lat, lng);
-                List<CardAdapter.Card> cards = buildCards(items);
-                if (request == generation) MonitorData.record(p, scope, items, System.currentTimeMillis());
+                if (request != generation) return;
+                MonitorData.record(p, scope, items, System.currentTimeMillis());
+                String prefix = PollService.prefix(p, scope);
+                PollService.mergeUpcoming(items, getFilesDir(), prefix);
+                List<CardAdapter.Card> cards = buildCards(items, prefix);
                 main.post(() -> {
                     if(request!=generation||isDestroyed())return;
                     adapter.scope = scope;
@@ -467,28 +470,9 @@ public class HomeActivity extends Activity {
         });
     }
 
-    JSONArray mergeUpcoming(JSONArray feed) {
-        try {
-            Set<Long> ids = new HashSet<>();
-            for (int i = 0; i < feed.length(); i++) {
-                ids.add(feed.getJSONObject(i).optLong("promotion_id", 0));
-            }
-            JSONArray cached = PollService.readUpcoming(getFilesDir());
-            for (int i = 0; i < cached.length(); i++) {
-                JSONObject it = cached.getJSONObject(i);
-                long pid = it.optLong("promotion_id", 0);
-                if (pid != 0 && !ids.contains(pid)) {
-                    ids.add(pid);
-                    feed.put(it);
-                }
-            }
-        } catch (Exception ignore) { }
-        return feed;
-    }
+    List<CardAdapter.Card> buildCards(JSONArray items, String prefix) throws Exception {
 
-    List<CardAdapter.Card> buildCards(JSONArray items) throws Exception {
-
-        Set<Long> fresh = loadFreshIds();
+        Set<Long> fresh = loadFreshIds(prefix);
         List<CardAdapter.Card> cards = new ArrayList<>();
         // 一条活动一张卡，不再把同店活动合并隐藏；列表与巡检使用同一份全量数据。
         for (int i = 0; i < items.length(); i++) {
@@ -512,10 +496,7 @@ public class HomeActivity extends Activity {
             // 官方语义: rebate_condition==99 -> 无需评价; order_money==0 -> 无实付要求
             c.noReview = it.optInt("rebate_condition", 0) == 99;
             c.rebateVal = rb; c.threshold=om; c.cap=it.optInt("cap_fen");
-            String ry = rb % 100 == 0 ? String.valueOf(rb / 100) : String.format("%.1f", rb / 100.0);
-            c.rebateText = om > 0
-                    ? "满" + (om % 100 == 0 ? om / 100 : String.format("%.1f", om / 100.0)) + "返" + ry
-                    : "最高返" + ry;
+            c.rebateText = PollService.chipText(om, rb);
             if (om == 0) c.extraText = "无实付要求";
             else {
                 JSONObject pc = it.optJSONObject("promotion_condition");
@@ -543,10 +524,10 @@ public class HomeActivity extends Activity {
         return cards;
     }
 
-    Set<Long> loadFreshIds() {
+    Set<Long> loadFreshIds(String prefix) {
         Set<Long> fresh = new HashSet<>();
         try {
-            File f = new File(getFilesDir(), PollService.prefix(p, p.getString("place_scope","gps")) + "state.json");
+            File f = new File(getFilesDir(), prefix + "state.json");
             if (!f.exists()) return fresh;
             FileInputStream fin = new FileInputStream(f);
             byte[] buf = new byte[(int) f.length()];

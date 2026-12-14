@@ -29,6 +29,7 @@ public class SettingsActivity extends Activity {
     SeekBar seek;
     TextView tvInterval, tvRunTitle, tvRunSub, tvRunBtn, tvNotif, tvLoc, tvBat;
     Switch swAll, swKw, swQuiet;
+    boolean loadingQuiet;
     LinearLayout quietBox;
     boolean running;
     final List<String> keywords = new ArrayList<>();
@@ -620,7 +621,7 @@ public class SettingsActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.addView(switchRow("夜间免打扰", "静默时段完全不发请求, 也不会响铃", true, (btn, checked) -> {
             quietBox.setVisibility(checked ? View.VISIBLE : View.GONE);
-            saveQuiet();
+            if (!loadingQuiet) saveQuiet();
         }, out -> swQuiet = out));
         quietBox = new LinearLayout(this);
         quietBox.setOrientation(LinearLayout.VERTICAL);
@@ -645,7 +646,9 @@ public class SettingsActivity extends Activity {
         TextView hint = new TextView(this);
         hint.setTextSize(11);
         hint.setTextColor(0xFFB0B0B0);
-        hint.setText("格式 HH:mm, 支持 02:00-07:30 这类跨午夜时段");
+        hint.setText("格式 HH:mm，可跨午夜。起止时间相同表示全天静默。");
+        TextView save = StorePairs.text(quietBox, "保存时段", 14, 0xff0874bc, 10, true);
+        save.setOnClickListener(v -> saveQuiet());
         hint.setPadding(0, (int) (6 * getResources().getDisplayMetrics().density), 0, 0);
         quietBox.addView(hint);
         box.addView(quietBox);
@@ -660,14 +663,25 @@ public class SettingsActivity extends Activity {
         et.setBackgroundResource(R.drawable.bg_search);
         et.setPadding(14, 10, 14, 10);
         et.setWidth((int) (84 * getResources().getDisplayMetrics().density));
-        et.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        et.setInputType(android.text.InputType.TYPE_CLASS_DATETIME | android.text.InputType.TYPE_DATETIME_VARIATION_TIME);
         return et;
     }
 
     void saveQuiet() {
-        p.edit().putString("quiet_start", etQs.getText().toString().trim())
-                .putString("quiet_end", etQe.getText().toString().trim()).apply();
-        toast("免打扰时段已保存");
+        boolean enabled = swQuiet.isChecked();
+        SharedPreferences.Editor editor = p.edit().putBoolean("quiet_enabled", enabled);
+        if (enabled) {
+            String start = PollService.normalizeTime(etQs.getText().toString());
+            String end = PollService.normalizeTime(etQe.getText().toString());
+            if (start.isEmpty() || end.isEmpty()) {
+                toast("请按 HH:mm 输入有效时间");
+                return;
+            }
+            editor.putString("quiet_start", start).putString("quiet_end", end);
+        }
+        editor.apply();
+        if (running) startForegroundService(new Intent(this, PollService.class).setAction("QUIET_CHANGED"));
+        toast(enabled ? "免打扰时段已保存" : "免打扰已关闭");
     }
 
     void persistKeywords() {
@@ -691,8 +705,10 @@ public class SettingsActivity extends Activity {
         etQe.setText(p.getString("quiet_end", "07:30"));
         swAll.setChecked(p.getBoolean("switch_all", true));
         swKw.setChecked(p.getBoolean("switch_keyword", true));
-        boolean q = !p.getString("quiet_start", "").isEmpty() || !p.getString("quiet_end", "").isEmpty();
+        boolean q = p.getBoolean("quiet_enabled", etQs.length() > 0 && etQe.length() > 0);
+        loadingQuiet = true;
         swQuiet.setChecked(q);
+        loadingQuiet = false;
         quietBox.setVisibility(q ? View.VISIBLE : View.GONE);
     }
 

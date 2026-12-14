@@ -22,6 +22,8 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Iterator;
 import java.util.Locale;
@@ -141,6 +143,7 @@ public class PollService extends Service {
             return START_STICKY;
         }
         if (!running) startPolling();
+        else if (intent != null && "QUIET_CHANGED".equals(intent.getAction())) scheduleNext(1500);
         return START_STICKY;
     }
 
@@ -195,6 +198,22 @@ public class PollService extends Service {
         return a;
     }
 
+    static String reminderKey(String scope) {
+        return "open_due_" + MonitorData.key(scope);
+    }
+
+    static int earliestTarget(SharedPreferences prefs, List<JSONObject> targets, long deadline) {
+        int best = -1;
+        for (int i = 0; i < targets.size(); i++) {
+            long due = prefs.getLong(reminderKey(targets.get(i).optString("id")), 0);
+            if (due > 0 && due <= deadline) {
+                best = i;
+                deadline = due;
+            }
+        }
+        return best;
+    }
+
     void doPoll() {
         if (!running) return;
         nextOpenReminderAt = 0;
@@ -216,9 +235,12 @@ public class PollService extends Service {
             p.edit().putString("legacy_scope", p.getString("poll_scope", "gps")).apply();
         List<JSONObject> targets = MonitorData.selected(p);
         if (!targets.isEmpty()) {
-            int index = Math.floorMod(p.getInt("watch_next", 0), targets.size());
+            int index = earliestTarget(p, targets, System.currentTimeMillis());
+            if (index < 0) {
+                index = Math.floorMod(p.getInt("watch_next", 0), targets.size());
+                p.edit().putInt("watch_next", (index + 1) % targets.size()).apply();
+            }
             JSONObject target = targets.get(index);
-            p.edit().putInt("watch_next", (index + 1) % targets.size()).apply();
             scope = target.optString("id");
             locationTitle = target.optString("title", "监控地址");
             lat = target.optDouble("lat");
@@ -229,7 +251,7 @@ public class PollService extends Service {
         consecutiveFails = failures.getOrDefault(scope, 0);
         int interval = parseInt(p.getString("interval_min", "3"), 3);
         if (retryAt.getOrDefault(scope, 0L) > System.currentTimeMillis()) {
-            scheduleNext(minutesMs(interval));
+            scheduleForTargets(p, targets, minutesMs(interval), retryAt.get(scope));
             return;
         }
         try {
@@ -273,9 +295,17 @@ public class PollService extends Service {
         } else {
             delay = (long) (minutesMs(baseMin) * (0.75 + Math.random() * 0.5));
         }
-        if (nextOpenReminderAt > 0) {
-            delay = Math.min(delay, Math.max(1000L, nextOpenReminderAt - System.currentTimeMillis()));
+        long due = consecutiveFails > 0 ? retryAt.get(scope) : nextOpenReminderAt;
+        scheduleForTargets(p, targets, delay, due);
+    }
+
+    void scheduleForTargets(SharedPreferences p, List<JSONObject> targets, long delay, long due) {
+        p.edit().putLong(reminderKey(activeScope), due).apply();
+        if (!targets.isEmpty()) {
+            int earliest = earliestTarget(p, targets, Long.MAX_VALUE);
+            if (earliest >= 0) due = p.getLong(reminderKey(targets.get(earliest).optString("id")), 0);
         }
+        if (due > 0) delay = Math.min(delay, Math.max(1000L, due - System.currentTimeMillis()));
         scheduleNext(delay);
     }
 
@@ -544,10 +574,27 @@ public class PollService extends Service {
         } catch (Exception ignore) { }
     }
 
-    /** 首页读取巡检缓存；只返回仍未开抢的活动，过期数据自动忽略。 */
-    static JSONArray readUpcoming(File filesDir) {
+    static void mergeUpcoming(JSONArray feed, File filesDir, String prefix) {
         try {
-            File f = new File(filesDir, "upcoming.json");
+            Set<Long> ids = new HashSet<>();
+            for (int i = 0; i < feed.length(); i++) {
+                ids.add(feed.getJSONObject(i).optLong("promotion_id", 0));
+            }
+            JSONArray cached = readUpcoming(filesDir, prefix);
+            for (int i = 0; i < cached.length(); i++) {
+                JSONObject it = cached.getJSONObject(i);
+                long pid = it.optLong("promotion_id", 0);
+                if (pid != 0 && !ids.contains(pid)) {
+                    ids.add(pid);
+                    feed.put(it);
+                }
+            }
+        } catch (Exception ignore) { }
+    }
+
+    static JSONArray readUpcoming(File filesDir, String prefix) {
+        try {
+            File f = new File(filesDir, prefix + "upcoming.json");
             if (!f.exists()) return new JSONArray();
             FileInputStream fi = new FileInputStream(f);
             byte[] all = new byte[(int) f.length()];
@@ -620,7 +667,7 @@ public class PollService extends Service {
     }
 
     static String fmtYuan(int fen) {
-        return fen % 100 == 0 ? String.valueOf(fen / 100) : String.format("%.1f", fen / 100.0);
+        return Estimate.money(fen);
     }
 
     void handleFailure(String why) {
@@ -651,17 +698,26 @@ public class PollService extends Service {
         return arr;
     }
 
+    static String normalizeTime(String value) {
+        String text = value.trim();
+        if (!text.matches("([01]?[0-9]|2[0-3]):[0-5][0-9]")) return "";
+        return text.length() == 4 ? "0" + text : text;
+    }
+
+    static boolean quietAt(String start, String end, String now) {
+        start = normalizeTime(start);
+        end = normalizeTime(end);
+        if (start.isEmpty() || end.isEmpty()) return false;
+        boolean afterStart = now.compareTo(start) >= 0;
+        boolean beforeEnd = now.compareTo(end) < 0;
+        return start.compareTo(end) < 0 ? afterStart && beforeEnd : afterStart || beforeEnd;
+    }
+
     boolean inQuietHours() {
         SharedPreferences p = getSharedPreferences(getPackageName(), MODE_PRIVATE);
-        String qs = p.getString("quiet_start", "02:00");
-        String qe = p.getString("quiet_end", "07:30");
-        try {
-            SimpleDateFormat sdf = new SimpleDateFormat("HH:mm", Locale.ROOT);
-            Date now = sdf.parse(sdf.format(new Date()));
-            Date s = sdf.parse(qs), e = sdf.parse(qe);
-            if (s.before(e)) return now.after(s) && now.before(e);
-            return now.after(s) || now.before(e);
-        } catch (Exception ex) { return false; }
+        if (!p.getBoolean("quiet_enabled", true)) return false;
+        return quietAt(p.getString("quiet_start", "02:00"), p.getString("quiet_end", "07:30"),
+                new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date()));
     }
 
     // ---------- 持久化 ----------
