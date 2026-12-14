@@ -30,10 +30,6 @@ public class CardAdapter extends BaseAdapter {
         String distText;
         float meters = Float.POSITIVE_INFINITY;
 
-        boolean unavailable() {
-            return !notStarted && (quota == 0 || quota == MonitorData.OMITTED);
-        }
-
         boolean soldOut() {
             return !notStarted && quota == 0;
         }
@@ -157,7 +153,7 @@ public class CardAdapter extends BaseAdapter {
         for (Card card : all) {
             if (!matchesPlatform(card.platform) || !withinRange(card.meters)) continue;
             if (noReviewOnly && !card.noReview) continue;
-            if (hideSoldOut && card.unavailable()) continue;
+            if (hideSoldOut && card.soldOut()) continue;
             if (favoritesOnly && !favorites.contains(storeKey(card))) continue;
             if (!query.isEmpty() && !norm(card.name).contains(query)) continue;
             int type = card.percent ? 2 : 1;

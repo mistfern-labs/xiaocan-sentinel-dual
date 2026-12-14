@@ -44,7 +44,7 @@ final class StorePairs {
 
         boolean accepts(Card fixed, Card rate) {
             if (noReviewOnly && (!fixed.noReview || !rate.noReview)) return false;
-            if (hideSoldOut && (fixed.unavailable() || rate.unavailable())) return false;
+            if (hideSoldOut && (fixed.soldOut() || rate.soldOut())) return false;
             if (requireStock && (!available(fixed) || !available(rate))) return false;
             return !requireProfit || net(fixed, rate) < 0;
         }
@@ -231,8 +231,7 @@ final class StorePairs {
                         String status = "";
                         if (f.notStarted || r.notStarted) status = " · 未开抢";
                         else if (f.soldOut() || r.soldOut()) status = " · 已抢光";
-                        else if (f.unavailable() || r.unavailable()) status = " · 暂无可抢名额";
-                        else if (f.quota < 0 || r.quota < 0) status = " · 平台未提供名额";
+                        else if (f.quota < 0 || r.quota < 0) status = " · 余量未知";
                         if (group.bestAt(f, r, amount, best)) text(panel,"预计最佳档位",13,0xff075b9e,1,true);
                         text(panel,"歪麦 "+r.rebateText+cap+status,12,0xff436889,1,false);
                         text(panel,Estimate.result(amount,fixed,r.bp,r.cap),19,Estimate.color(amount,fixed,r.bp,r.cap),3,true);

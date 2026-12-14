@@ -29,12 +29,28 @@ public class MonitorTest {
 
         JSONObject feed = new JSONObject().put("source", 1).put("promotion_id", 123)
                 .put("store_platform", 1).put("platform_promotion_status", 1).put("user_rebate", 500);
-        assert MonitorData.quota(feed) == MonitorData.OMITTED;
+        assert MonitorData.quota(feed) == MonitorData.UNKNOWN;
         CardAdapter.Card card = new CardAdapter.Card();
         card.quota = MonitorData.quota(feed);
-        assert card.unavailable() && !card.soldOut();
+        assert !card.soldOut();
+        CardAdapter.Card rate = new CardAdapter.Card();
+        rate.quota = 1;
+        StorePairs.Group group = new StorePairs.Group();
+        group.fixed.add(card);
+        group.rates.add(rate);
+        assert group.select(false, false, true, false);
+        assert !group.select(true, false, true, false);
+        card.quota = 0;
+        assert !group.select(false, false, true, false);
         card.notStarted = true;
-        assert !card.unavailable();
+        assert group.select(false, false, true, false);
+        card.notStarted = false;
+        card.quota = 1;
+        assert group.select(true, false, true, false);
+        rate.quota = MonitorData.UNKNOWN;
+        assert group.select(false, false, true, false);
+        rate.quota = 0;
+        assert !group.select(false, false, true, false);
         assert MonitorData.quota(feed.put("left_number", 0)) == 0;
         assert MonitorData.quota(feed.put("left_number", 7)) == 7;
         assert MonitorData.quota(feed.put("left_number", JSONObject.NULL)) == MonitorData.UNKNOWN;
