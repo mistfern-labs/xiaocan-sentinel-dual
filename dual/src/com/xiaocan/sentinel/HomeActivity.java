@@ -73,12 +73,36 @@ public class HomeActivity extends Activity {
         return button;
     }
 
+    String lastRefresh = "尚未刷新";
+
+    void addChoice(String[] labels, java.util.function.IntConsumer change) {
+        LinearLayout bar = findViewById(R.id.filterBar);
+        TextView button = StorePairs.text(bar, labels[0] + " ▾", 13, 0xff075b99, 0, true);
+        button.setGravity(android.view.Gravity.CENTER);
+        button.setPadding(dp(10), 0, dp(10), 0);
+        button.setMinHeight(dp(44));
+        button.setBackgroundResource(R.drawable.bg_search);
+        button.setTag(0);
+        button.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setSingleChoiceItems(labels, (int) button.getTag(), (dialog, index) -> {
+                    button.setTag(index);
+                    button.setText(labels[index] + " ▾");
+                    button.setBackgroundResource(index == 0 ? R.drawable.bg_search : R.drawable.bg_rate);
+                    button.setTextColor(index == 0 ? 0xff075b99 : 0xffffffff);
+                    change.accept(index);
+                    adapter.applyFilter();
+                    lv.setSelection(0);
+                    dialog.dismiss();
+                }).setNegativeButton("取消", null).show());
+    }
+
     void highlight(){
         int[] selectors={R.id.allTypes,R.id.fixedOnly,R.id.percentOnly,R.id.pairsOnly};
         String[] labels={"全部","实付返","比例返","美团双返试算"};
-        int n=0;
-        for(CardAdapter.Card c:lastCards)if(c.percent)n++;
-        int[] nums={lastCards.size(),lastCards.size()-n,n,adapter.groups.size()};
+        int[] nums = adapter.counts;
+        TextView summary = findViewById(R.id.resultSummary);
+        String count = adapter.getCount() + (adapter.kind == 3 ? " 家候选门店" : " 个活动");
+        summary.setText((fetching ? "刷新中…" : count) + "  ·  " + lastRefresh);
         for(int i=0;i<selectors.length;i++){
             TextView t=findViewById(selectors[i]);
             t.setText(i==3?labels[i]+"   ·   "+nums[i]+" 家"+(adapter.kind==3?"    已筛选":"    ›"):labels[i]+"  "+nums[i]);
@@ -87,10 +111,13 @@ public class HomeActivity extends Activity {
         }
     }
     void showResult(){
+        highlight();
         if(fetching)return;
         boolean empty=adapter.getCount()==0;
         tvSort.setText(adapter.kind == 3 && adapter.sortNet ? "净花升序 ▾" : sortNames[sortMode()] + " ▾");
-        tvEmpty.setText(adapter.favoritesOnly ? "当前结果中没有收藏门店，点 ☆ 可收藏" :
+        tvEmpty.setText(adapter.platformFilter > 1 && adapter.kind == 3 ? "双返仅支持美团，请切换平台" :
+            adapter.hideSoldOut || adapter.maxMeters > 0 || adapter.platformFilter > 0 ? "没有符合条件的结果，试试放宽筛选" :
+            adapter.favoritesOnly ? "当前结果中没有收藏门店，点 ☆ 可收藏" :
             adapter.kind == 3 && (adapter.profitOnly || adapter.stockOnly) ? "没有符合条件的组合，试试取消筛选" :
             !adapter.query.isEmpty()?"未找到符合条件的店铺，试试清空搜索":
             adapter.kind==3?"当前列表暂无同时提供两种返现的美团门店\n点击右上角刷新，或稍后再试":"暂无符合条件的活动");
@@ -101,7 +128,7 @@ public class HomeActivity extends Activity {
         int m = sortMode();
         List<CardAdapter.Card> ordered = new ArrayList<>(lastCards);
         if (m == 1) {
-            ordered.sort((a, b) -> Float.compare(distanceMeters(a.distText),distanceMeters(b.distText)));
+            ordered.sort((a, b) -> Float.compare(a.meters, b.meters));
         } else if (m == 2) {
             ordered.sort((a, b) -> a.percent!=b.percent?Boolean.compare(a.percent,b.percent):Integer.compare(b.percent?b.bp:b.rebateVal,a.percent?a.bp:a.rebateVal));
         } else if (m == 3) {
@@ -109,7 +136,7 @@ public class HomeActivity extends Activity {
         } else if (m == 4) {
             ordered.sort((a, b) -> Boolean.compare(b.notStarted, a.notStarted));
         }
-        adapter.setData(ordered);highlight();showResult();motion.reveal();
+        adapter.setData(ordered);motion.reveal();
     }
 
 
@@ -134,6 +161,10 @@ public class HomeActivity extends Activity {
             updateRecentSearches();
         });
         adapter = new CardAdapter(this, this::showResult);
+        addFilter("隐藏已抢光", enabled -> adapter.hideSoldOut = enabled);
+        addChoice(new String[]{"全部平台", "美团", "淘宝闪购", "京东"}, index -> adapter.platformFilter = index);
+        int[] ranges = {0, 1000, 3000, 5000};
+        addChoice(new String[]{"距离不限", "1 km 内", "3 km 内", "5 km 内"}, index -> adapter.maxMeters = ranges[index]);
         addFilter("只看收藏", enabled -> adapter.favoritesOnly = enabled);
         TextView profit = addFilter("只看预计净赚", enabled -> adapter.profitOnly = enabled);
         TextView stock = addFilter("双方有货", enabled -> adapter.stockOnly = enabled);
@@ -163,8 +194,7 @@ public class HomeActivity extends Activity {
             findViewById(selectors[i]).setOnClickListener(v->{
                 if(adapter.kind==k){lv.smoothScrollToPosition(0);return;} adapter.kind=k;
                 for (View filter : pairFilters) filter.setVisibility(k == 3 ? View.VISIBLE : View.GONE);
-                adapter.applyFilter();showResult();
-                highlight();
+                adapter.applyFilter();
                 lv.setSelection(0);motion.reveal();
             });
         }
@@ -180,7 +210,6 @@ public class HomeActivity extends Activity {
         }
         findViewById(R.id.btnClear).setOnClickListener(v -> {
             etSearch.setText("");
-            adapter.setQuery("");showResult();
         });
         recentSearchItems = findViewById(R.id.recentSearchItems);
         recentSearches = findViewById(R.id.recentSearches);
@@ -200,7 +229,7 @@ public class HomeActivity extends Activity {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             public void onTextChanged(CharSequence s, int a, int b, int c) { }
             public void afterTextChanged(Editable s) {
-                adapter.setQuery(s.toString());showResult();
+                adapter.setQuery(s.toString());
                 findViewById(R.id.btnClear).setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
                 updateRecentSearches();
             }
@@ -249,14 +278,14 @@ public class HomeActivity extends Activity {
     void updateRecentSearches() {
         if (recentSearchItems == null || recentSearches == null || etSearch == null) return;
         recentSearchItems.removeAllViews();
-        if (etSearch.hasFocus() || etSearch.length() > 0) {
+        if (etSearch.length() > 0) {
             recentSearches.setVisibility(View.GONE);
             return;
         }
         List<String> searches = recentSearchValues();
         recentSearches.setVisibility(searches.isEmpty() ? View.GONE : View.VISIBLE);
         TextView label = new TextView(this);
-        label.setText("最近搜索");
+        label.setText("最近搜索 · 长按删除");
         label.setTextColor(0xff637e97);
         label.setTextSize(11);
         label.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -274,6 +303,13 @@ public class HomeActivity extends Activity {
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             params.rightMargin = dp(6);
             recentSearchItems.addView(chip, params);
+            chip.setOnLongClickListener(v -> {
+                List<String> remaining = recentSearchValues();
+                remaining.remove(search);
+                p.edit().putString("recent_searches", new JSONArray(remaining).toString()).apply();
+                updateRecentSearches();
+                return true;
+            });
             chip.setOnClickListener(v -> {
                 etSearch.setText(search);
                 etSearch.setSelection(etSearch.length());
@@ -337,7 +373,8 @@ public class HomeActivity extends Activity {
     }
 
     void resetResults(){
-        fetching=false;lastCards=new ArrayList<>();adapter.setData(lastCards);highlight();etSearch.setText("");
+        lastRefresh = "尚未刷新";
+        fetching=false;lastCards=new ArrayList<>();adapter.setData(lastCards);etSearch.setText("");
     }
     void useGps(){
         int ticket=++generation;
@@ -385,6 +422,7 @@ public class HomeActivity extends Activity {
         if (fetching) return;
         final int request=generation;
         fetching = true;
+        highlight();
         tvEmpty.setText("正在获取附近活动…");
         tvEmpty.setVisibility(View.VISIBLE);
         lv.setVisibility(View.GONE);
@@ -398,15 +436,22 @@ public class HomeActivity extends Activity {
                 main.post(() -> {
                     if(request!=generation||isDestroyed())return;
                     lastCards = cards;
+                    String time = new SimpleDateFormat("HH:mm:ss", java.util.Locale.CHINA).format(new Date());
+                    lastRefresh = (api.warning.isEmpty() ? "上次刷新 " : "部分刷新 ") + time;
                     fetching = false;
                     applySort();
                     if(!api.warning.isEmpty())Toast.makeText(this,api.warning,Toast.LENGTH_LONG).show();
-                    showResult();
                 });
             } catch (Exception e) {
                 main.post(() -> {
                     if(request!=generation||isDestroyed())return;
                     fetching = false;
+                    if (!lastCards.isEmpty()) {
+                        showResult();
+                        Toast.makeText(this, "刷新失败，保留上次结果", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    highlight();
                     tvEmpty.setText("获取失败: " + e.getMessage() + "\n点⟳重试");
                     tvEmpty.setVisibility(View.VISIBLE);
                     lv.setVisibility(View.GONE);
@@ -453,6 +498,7 @@ public class HomeActivity extends Activity {
             if (c.icon.isEmpty()) c.icon = it.optString("icon", "");
             c.platform = st.optInt("store_platform", it.optInt("store_platform", 0));
             int dist = it.optInt("distance", -1);
+            if (dist >= 0) c.meters = dist;
             c.distText = dist >= 0 ? (dist >= 1000 ? String.format("%.1fkm", dist / 1000.0) : dist + "m") : "";
             c.acts = 1;
             c.extraText = null;
@@ -476,6 +522,7 @@ public class HomeActivity extends Activity {
                 c.rebateText=Rates.label(it);
                 c.extraText=it.optString("rate_cap");
                 c.distText=it.optString("rate_distance",c.distText);
+                if (dist < 0) c.meters = CardAdapter.distanceMeters(c.distText);
             }
             StorePairs.identify(c,st);
             c.notStarted = PollService.isNotStarted(it);
@@ -483,24 +530,13 @@ public class HomeActivity extends Activity {
                     ? "未开抢 · " + it.optString("start_time_hour", "时间待定") + " 开抢"
                     : (it.optString("start_time_hour", "00:00")) + "-" + (it.optString("end_time_hour", "23:59")) + " 可抢";
             if(c.percent)c.timeText=it.optString("rate_note","以平台为准");
-            c.quota = it.optInt("left_number", 0);
+            c.quota = it.optInt("left_number", -1);
             c.quotaPct = Math.max(0,Math.min(100, c.quota * 8));
             c.isNew = fresh.contains(it.optLong("promotion_id", 0));
             cards.add(c);
         }
         return cards;
     }
-
-    static float distanceMeters(String s){
-        if(s==null||s.isEmpty())return Float.POSITIVE_INFINITY;
-        try{return Float.parseFloat(s.replace("km","").replace("m","").replace("公里","").replace("米","").trim())*((s.contains("km")||s.contains("公里"))?1000:1);}
-        catch(Exception e){return Float.POSITIVE_INFINITY;}
-    }
-    static float parseFloat(String s) {
-        try { return Float.parseFloat(s.replace("km", "").replace("m", "")); } catch (Exception e) { return 99f; }
-    }
-
-
 
     Set<Long> loadFreshIds() {
         Set<Long> fresh = new HashSet<>();

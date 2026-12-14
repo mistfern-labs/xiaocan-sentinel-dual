@@ -28,6 +28,11 @@ public class CardAdapter extends BaseAdapter {
         String name, icon,poi="",localId="";
         int platform;
         String distText;
+        float meters = Float.POSITIVE_INFINITY;
+
+        boolean soldOut() {
+            return !notStarted && quota == 0;
+        }
         boolean isNew, percent, wm; int bp,threshold,cap;
         int acts;
         String rebateText, timeText, extraText;
@@ -43,6 +48,27 @@ public class CardAdapter extends BaseAdapter {
     int kind=0; String query = "";
 
     boolean favoritesOnly, stockOnly, profitOnly, sortNet;
+    boolean hideSoldOut;
+    int platformFilter, maxMeters;
+    final int[] counts = new int[4];
+
+    static float distanceMeters(String value) {
+        if (value == null) return Float.POSITIVE_INFINITY;
+        String text = value.trim().toLowerCase(java.util.Locale.ROOT).replace(" ", "");
+        boolean km = text.endsWith("km") || text.endsWith("公里") || text.endsWith("千米");
+        String number = text.replaceFirst("(km|公里|千米|m|米)$", "");
+        if (!number.matches("[0-9]+([.][0-9]+)?")) return Float.POSITIVE_INFINITY;
+        return Float.parseFloat(number) * (km ? 1000 : 1);
+    }
+
+    boolean withinRange(float meters) {
+        return maxMeters == 0 || meters <= maxMeters;
+    }
+
+    boolean matchesPlatform(int platform) {
+        return platformFilter == 0 || platformFilter == (platform == 4 ? 2 : platform);
+    }
+
     final SharedPreferences preferences;
     final Set<String> favorites;
     final Runnable onFiltered;
@@ -118,20 +144,32 @@ public class CardAdapter extends BaseAdapter {
     }
 
     void applyFilter() {
-        shown.clear();visible.clear();
-        if (kind == 3) {
+        shown.clear();
+        visible.clear();
+        java.util.Arrays.fill(counts, 0);
+        for (Card card : all) {
+            if (!matchesPlatform(card.platform) || !withinRange(card.meters)) continue;
+            if (hideSoldOut && card.soldOut()) continue;
+            if (favoritesOnly && !favorites.contains(storeKey(card))) continue;
+            if (!query.isEmpty() && !norm(card.name).contains(query)) continue;
+            int type = card.percent ? 2 : 1;
+            counts[0]++;
+            counts[type]++;
+            if (kind == 0 || kind == type) shown.add(card);
+        }
+        if (matchesPlatform(1)) {
             for (StorePairs.Group group : groups) {
                 if (!group.matches(query) || (favoritesOnly && !favorite(group))) continue;
-                if (group.select(stockOnly, profitOnly)) visible.add(group);
+                float meters = group.first().meters;
+                if (!Float.isFinite(meters)) meters = group.rates.get(0).meters;
+                if (!withinRange(meters)) continue;
+                if (group.select(stockOnly, profitOnly, hideSoldOut)) visible.add(group);
             }
+        }
+        counts[3] = visible.size();
+        if (kind == 3) {
             if (sortNet) visible.sort(java.util.Comparator.comparingLong(group -> group.bestNet));
             for (StorePairs.Group group : visible) shown.add(group.first());
-        } else {
-            for (Card card : all) {
-                if ((kind == 1 && card.percent) || (kind == 2 && !card.percent)) continue;
-                if (favoritesOnly && !favorites.contains(storeKey(card))) continue;
-                if (query.isEmpty() || norm(card.name).contains(query)) shown.add(card);
-            }
         }
         notifyDataSetChanged();
         onFiltered.run();

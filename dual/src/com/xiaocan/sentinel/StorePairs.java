@@ -29,7 +29,7 @@ final class StorePairs {
         final List<Card> fixed=new ArrayList<>(),rates=new ArrayList<>();
         boolean byId, differentIds;
         long bestNet;
-        boolean requireStock, requireProfit;
+        boolean requireStock, requireProfit, hideSoldOut;
 
         static boolean available(Card card) {
             return !card.notStarted && card.quota > 0;
@@ -43,11 +43,13 @@ final class StorePairs {
         }
 
         boolean accepts(Card fixed, Card rate) {
+            if (hideSoldOut && (fixed.soldOut() || rate.soldOut())) return false;
             if (requireStock && (!available(fixed) || !available(rate))) return false;
             return !requireProfit || net(fixed, rate) < 0;
         }
 
-        boolean select(boolean stock, boolean profit) {
+        boolean select(boolean stock, boolean profit, boolean hideSoldOut) {
+            this.hideSoldOut = hideSoldOut;
             requireStock = stock;
             requireProfit = profit;
             bestNet = Long.MAX_VALUE;
