@@ -374,7 +374,17 @@ public class SettingsActivity extends Activity {
                 p.getBoolean("pair_new", false), (btn, checked) -> setPairAlert("pair_new", checked), null));
         box.addView(switchRow("双返上架重点提醒", "双方有货时优先显示店名，独立响铃和振动。可单独开启，首巡静默，不重复发双返上新",
                 p.getBoolean("pair_priority", false), (btn, checked) -> setPairAlert("pair_priority", checked), null));
-        TextView channel = StorePairs.text(box, "设置重点提醒铃声、振动与横幅  ›", 13, 0xff075b99, 0, true);
+        channelLink(box, "设置上架铃声、振动与横幅  ›", PollService.CH_PAIR_PRIORITY);
+        box.addView(switchRow("双返补货提醒", "一方售罄后恢复双方有货时提醒，需开启后台监听",
+                p.getBoolean("pair_restock", false), (btn, checked) -> setPairAlert("pair_restock", checked), null));
+        box.addView(switchRow("双返补货重点提醒", "可单独开启，独立振动。每店一条，点击查看对应门店，不重复发普通补货",
+                p.getBoolean("pair_restock_priority", false), (btn, checked) -> setPairAlert("pair_restock_priority", checked), null));
+        channelLink(box, "设置补货铃声、振动与横幅  ›", PollService.CH_RESTOCK_PRIORITY);
+        return box;
+    }
+
+    void channelLink(LinearLayout box, String label, String channelId) {
+        TextView channel = StorePairs.text(box, label, 13, 0xff075b99, 0, true);
         channel.setGravity(16);
         channel.setMinHeight(StorePairs.dp(this, 44));
         channel.setOnClickListener(v -> {
@@ -382,20 +392,17 @@ public class SettingsActivity extends Activity {
             try {
                 startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                         .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
-                        .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, PollService.CH_PAIR_PRIORITY));
+                        .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, channelId));
             } catch (android.content.ActivityNotFoundException unavailable) {
                 openAppSettings();
             }
         });
-        box.addView(switchRow("双返补货提醒", "一方售罄后恢复双方有货时提醒，需开启后台监听",
-                p.getBoolean("pair_restock", false), (btn, checked) -> setPairAlert("pair_restock", checked), null));
-        return box;
     }
 
     void setPairAlert(String key, boolean checked) {
         SharedPreferences.Editor editor = p.edit().putBoolean(key, checked);
         boolean anyEnabled = checked;
-        for (String other : new String[]{"pair_new", "pair_priority", "pair_restock"}) {
+        for (String other : new String[]{"pair_new", "pair_priority", "pair_restock", "pair_restock_priority"}) {
             if (!key.equals(other) && p.getBoolean(other, false)) anyEnabled = true;
         }
         if (!anyEnabled)

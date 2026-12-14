@@ -38,6 +38,8 @@ import java.util.concurrent.Executors;
 public class PollService extends Service {
 
     static final String CH_PAIR_PRIORITY = "xc_pair_priority";
+    static final String CH_RESTOCK_PRIORITY = "xc_pair_restock_priority";
+    static final int RESTOCK_PRIORITY_ID = 1105;
     static final int PAIR_PRIORITY_ID = 1104;
     public static final String CH_ALERT = "xc_alert";
     public static final String CH_SERVICE = "xc_service";
@@ -836,6 +838,12 @@ public class PollService extends Service {
         channel.setVibrationPattern(new long[]{0, 260, 160, 420});
         channel.enableVibration(true);
         manager.createNotificationChannel(channel);
+        NotificationChannel restock = new NotificationChannel(CH_RESTOCK_PRIORITY,
+                "双返补货重点提醒", NotificationManager.IMPORTANCE_HIGH);
+        restock.setDescription("双返候选门店从售罄恢复到双方有名额");
+        restock.setVibrationPattern(new long[]{0, 180, 120, 180, 120, 350});
+        restock.enableVibration(true);
+        manager.createNotificationChannel(restock);
     }
 
     void createChannels() {
@@ -898,7 +906,8 @@ public class PollService extends Service {
     void checkPairs(SharedPreferences prefs, String scope, JSONArray list) throws Exception {
         boolean priority = prefs.getBoolean("pair_priority", false);
         boolean fresh = priority || prefs.getBoolean("pair_new", false);
-        boolean restock = prefs.getBoolean("pair_restock", false);
+        boolean urgentRestock = prefs.getBoolean("pair_restock_priority", false);
+        boolean restock = urgentRestock || prefs.getBoolean("pair_restock", false);
         if (!fresh && !restock) return;
         List<CardAdapter.Card> cards = new ArrayList<>();
         for (int i = 0; i < list.length(); i++) {
@@ -923,29 +932,41 @@ public class PollService extends Service {
         for (StorePairs.Group group : StorePairs.find(cards)) changes.observe(group);
         if (!running || !stillSelected(prefs, scope)) return;
         prefs.edit().putString(field, changes.snapshot.toString()).apply();
-        if (priority && !changes.added.isEmpty()) {
-            notifySummary(PAIR_PRIORITY_ID, PairAlerts.priorityTitle(changes.added),
-                    String.join("、", changes.added) + " · 双方有名额，请核对分店与叠加资格", true);
-        } else if (fresh) {
-            notifyPairs(1101, "新增双返候选", changes.added);
-        }
-        if (restock) notifyPairs(1102, "双返候选补货", changes.restocked);
+        if (fresh) for (PairAlerts.Target target : changes.added)
+            notifyPair(priority ? PAIR_PRIORITY_ID : 1101, "双返上架", target, scope);
+        if (restock) for (PairAlerts.Target target : changes.restocked)
+            notifyPair(urgentRestock ? RESTOCK_PRIORITY_ID : 1102, "双返补货", target, scope);
     }
 
-    void notifyPairs(int id, String title, List<String> names) {
-        if (names.isEmpty()) return;
-        String detail = String.join("、", names)
-                + " · 双方有名额，请核对分店与叠加资格";
-        notifySummary(id, title + " · " + names.size() + " 家", detail, true);
+    static String pairChannel(int id) {
+        if (id == RESTOCK_PRIORITY_ID) return CH_RESTOCK_PRIORITY;
+        return id == PAIR_PRIORITY_ID ? CH_PAIR_PRIORITY : CH_ALERT;
+    }
+
+    static String pairRoute(String scope, String key, int id) {
+        return "pair." + MonitorData.key(scope) + "." + key + "." + id;
+    }
+
+    void notifyPair(int id, String event, PairAlerts.Target target, String scope) {
+        String route = pairRoute(scope, target.key, id);
+        Intent open = new Intent(this, PairActivity.class).setAction(route)
+                .putExtra("show_pairs", true).putExtra("pair_scope", scope).putExtra("pair_key", target.key);
+        String title = event + " · " + target.name;
+        String detail = "双方有名额，点击查看该店。请核对分店与叠加资格";
+        Notification notification = new Notification.Builder(this, pairChannel(id))
+                .setSmallIcon(R.drawable.ic_app)
+                .setContentTitle(title).setSubText(locationTitle)
+                .setContentText(detail).setStyle(new Notification.BigTextStyle().bigText(detail))
+                .setContentIntent(PendingIntent.getActivity(this, id, open, PendingIntent.FLAG_IMMUTABLE))
+                .setAutoCancel(true).build();
+        publish(route, id, notification, title, detail);
     }
 
     void notifySummary(int id, String title, String detail, boolean pairs) {
         Intent open = new Intent(this, HomeActivity.class).putExtra("show_pairs", pairs);
-        boolean priority = id == PAIR_PRIORITY_ID;
-        Notification notification = new Notification.Builder(this, priority ? CH_PAIR_PRIORITY : CH_ALERT)
+        Notification notification = new Notification.Builder(this, CH_ALERT)
                 .setSmallIcon(R.drawable.ic_app)
-                .setContentTitle(priority ? title : locationTitle + " · " + title)
-                .setSubText(priority ? locationTitle : null)
+                .setContentTitle(locationTitle + " · " + title)
                 .setContentText(detail)
                 .setStyle(new Notification.BigTextStyle().bigText(detail))
                 .setContentIntent(PendingIntent.getActivity(this, id, open, PendingIntent.FLAG_IMMUTABLE))
@@ -966,11 +987,15 @@ public class PollService extends Service {
     int alertId = 2000;
 
     void publish(int id, Notification notification, String title, String text) {
+        publish(MonitorData.key(activeScope), id, notification, title, text);
+    }
+
+    void publish(String tag, int id, Notification notification, String title, String text) {
         if (!running) return;
         NotificationManager manager = getSystemService(NotificationManager.class);
         NotificationChannel channel = manager.getNotificationChannel(notification.getChannelId());
         if (!manager.areNotificationsEnabled() || (channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE)) return;
-        manager.notify(MonitorData.key(activeScope), id, notification);
+        manager.notify(tag, id, notification);
         String time = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA).format(new Date());
         MonitorData.push(getSharedPreferences(getPackageName(), MODE_PRIVATE),
                 time + " · " + locationTitle + "\n" + title + "\n" + text);

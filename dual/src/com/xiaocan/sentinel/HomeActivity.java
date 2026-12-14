@@ -480,9 +480,12 @@ public class HomeActivity extends Activity {
     }
 
     void fetchWith(double lat, double lng) {
+        fetchWith(lat, lng, p.getString("place_scope", "gps"), null);
+    }
+
+    void fetchWith(double lat, double lng, String scope, Integer city) {
         if (fetching) return;
         final int request=generation;
-        final String scope = p.getString("place_scope", "gps");
         fetching = true;
         highlight();
         tvEmpty.setText("正在获取附近活动…");
@@ -492,6 +495,7 @@ public class HomeActivity extends Activity {
             try {
                 if(request!=generation)return;
                 XcApi api = buildApi();
+                if (city != null) api.cityCode = city;
                 JSONArray items = api.fetchFeedAll(lat, lng);
                 if (request != generation) return;
                 MonitorData.record(p, scope, items, System.currentTimeMillis());
@@ -501,7 +505,7 @@ public class HomeActivity extends Activity {
                 main.post(() -> {
                     if(request!=generation||isDestroyed())return;
                     adapter.scope = scope;
-                    lastCards = cards;
+                    lastCards = cardsForDisplay(cards);
                     String time = new SimpleDateFormat("HH:mm:ss", java.util.Locale.CHINA).format(new Date());
                     lastRefresh = (api.warning.isEmpty() ? "上次刷新 " : "部分刷新 ") + time;
                     fetching = false;
@@ -525,6 +529,10 @@ public class HomeActivity extends Activity {
                 });
             }
         });
+    }
+
+    List<CardAdapter.Card> cardsForDisplay(List<CardAdapter.Card> cards) {
+        return cards;
     }
 
     List<CardAdapter.Card> buildCards(JSONArray items, String prefix) throws Exception {

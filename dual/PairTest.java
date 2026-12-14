@@ -69,8 +69,16 @@ public class PairTest {
         assert poll(state, "A", group).restocked.isEmpty();
         assert poll(state, "B", group).added.isEmpty();
 
-        assert PairAlerts.priorityTitle(java.util.Arrays.asList("甲店")).equals("双返上架 · 甲店");
-        assert PairAlerts.priorityTitle(java.util.Arrays.asList("甲店", "乙店")).equals("双返上架 · 甲店 等 2 家");
+        String key = PairAlerts.key(group);
+        assert PairAlerts.focus(Arrays.asList(fixed, high, low), key).size() == 3;
+        assert PairAlerts.focus(Arrays.asList(fixed, high), "expired").isEmpty();
+        assert PairAlerts.indexOf(Arrays.asList(group, group), key) == -1;
+        assert !PollService.pairRoute("A", key, 1105).equals(PollService.pairRoute("B", key, 1105));
+        assert !PollService.pairRoute("A", key, 1105).equals(PollService.pairRoute("A", key, 1104));
+        assert PollService.pairChannel(1105).equals(PollService.CH_RESTOCK_PRIORITY);
+        assert PollService.pairChannel(1102).equals(PollService.CH_ALERT);
+        Card other = MatchCheck.card("示例南店", 1, false, "different");
+        assert PairAlerts.focus(Arrays.asList(other, high), key).isEmpty();
         JSONObject shop = new JSONObject().put("shopName", "示例南店");
         JSONObject sku = new JSONObject().put("takeawayPlatform", "meituan").put("meituanRatio", "3000");
         for (String type : new String[]{"overbear_food_no_evaluate", "return_money_food", "overbear_food_star_word", ""}) {
