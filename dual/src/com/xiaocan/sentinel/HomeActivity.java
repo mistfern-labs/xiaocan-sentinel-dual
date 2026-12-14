@@ -1,0 +1,409 @@
+package com.xiaocan.sentinel.dual;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.ListView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** 主页: 附近活动浏览 (纯原生渲染, 滚动由系统接管) */
+public class HomeActivity extends Activity {
+
+    Motion motion;
+    ListView lv;
+    TextView tvLoc, tvStatus, tvEmpty, tvSort;
+    EditText etSearch;
+    CardAdapter adapter;
+    List<CardAdapter.Card> lastCards = new ArrayList<>();
+    String[] sortNames = {"默认顺序", "按距离", "按返利", "按名额", "未开抢优先"};
+    SharedPreferences p;
+    final Handler main = new Handler(Looper.getMainLooper());
+    final ExecutorService pool = Executors.newSingleThreadExecutor();
+    volatile boolean fetching = false;
+    int sortMode() { try { return Integer.parseInt(p.getString("sort_mode", "0")); } catch (Exception e) { return 0; } }
+
+    void highlight(){
+        int[] selectors={R.id.allTypes,R.id.fixedOnly,R.id.percentOnly,R.id.pairsOnly};
+        String[] labels={"全部","实付返","比例返","美团双返试算"};
+        int n=0;
+        for(CardAdapter.Card c:lastCards)if(c.percent)n++;
+        int[] nums={lastCards.size(),lastCards.size()-n,n,adapter.groups.size()};
+        for(int i=0;i<selectors.length;i++){
+            TextView t=findViewById(selectors[i]);
+            t.setText(i==3?labels[i]+"   ·   "+nums[i]+" 家"+(adapter.kind==3?"    已筛选":"    ›"):labels[i]+"  "+nums[i]);
+            t.setTextColor(adapter.kind==i?0xffffffff:i==3?0xff075B99:0xff446482);
+            t.setBackgroundResource(adapter.kind==i?R.drawable.bg_rate:i==3?R.drawable.offer_link:R.drawable.bg_search);
+        }
+    }
+    void showResult(){
+        if(fetching)return;
+        boolean empty=adapter.getCount()==0;
+        tvEmpty.setText(!adapter.query.isEmpty()?"未找到符合条件的店铺，试试清空搜索":
+            adapter.kind==3?"当前列表暂无同时提供两种返现的美团门店\n点击右上角刷新，或稍后再试":"暂无符合条件的活动");
+        tvEmpty.setVisibility(empty?View.VISIBLE:View.GONE);
+        lv.setVisibility(empty?View.GONE:View.VISIBLE);
+    }
+    void applySort() {
+        int m = sortMode();
+        if (m == 1) {
+            lastCards.sort((a, b) -> Float.compare(distanceMeters(a.distText),distanceMeters(b.distText)));
+        } else if (m == 2) {
+            lastCards.sort((a, b) -> a.percent!=b.percent?Boolean.compare(a.percent,b.percent):Integer.compare(b.percent?b.bp:b.rebateVal,a.percent?a.bp:a.rebateVal));
+        } else if (m == 3) {
+            lastCards.sort((a, b) -> Integer.compare(b.quota, a.quota));
+        } else if (m == 4) {
+            lastCards.sort((a, b) -> Boolean.compare(b.notStarted, a.notStarted));
+        }
+        adapter.setData(lastCards);highlight();showResult();motion.reveal();
+    }
+
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        p = getSharedPreferences(getPackageName(), MODE_PRIVATE);
+        // 权限申请统一由首启引导页 / 设置页权限检查负责, 主页不再弹窗
+        setContentView(R.layout.activity_home);
+        lv = findViewById(R.id.listView);
+        motion=new Motion(lv);
+        lv.setOnTouchListener((v,e)->{if(e.getActionMasked()==0)motion.stop();return false;});
+        for(int id:new int[]{R.id.btnSettings,R.id.tvSort,R.id.tvLoc,R.id.btnRefresh,R.id.allTypes,R.id.fixedOnly,R.id.percentOnly,R.id.pairsOnly})Motion.press(findViewById(id));
+        tvLoc = findViewById(R.id.tvLoc);
+        tvLoc.setOnClickListener(v->new PlacePicker(this).dialog.show());
+        tvStatus = findViewById(R.id.tvStatus);
+        tvEmpty = findViewById(R.id.tvEmpty);
+        etSearch = findViewById(R.id.etSearch);
+        etSearch.setOnFocusChangeListener((v,focus)->{
+            View bar=(View)v.getParent();
+            bar.animate().scaleX(focus?1.018f:1f).scaleY(focus?1.04f:1f).translationZ(focus?5:0).setDuration(180).start();
+        });
+        tvSort = findViewById(R.id.tvSort);
+        tvSort.setText(sortNames[sortMode()] + " ▾");
+        tvSort.setOnClickListener(v -> {
+            int m = (sortMode() + 1) % sortNames.length;
+            p.edit().putString("sort_mode", String.valueOf(m)).apply();
+            tvSort.setText(sortNames[m] + " ▾");
+            applySort();
+            Toast.makeText(this, "已按" + sortNames[m], Toast.LENGTH_SHORT).show();
+        });
+        adapter = new CardAdapter(this);
+        lv.setAdapter(adapter);
+        int[] selectors={R.id.allTypes,R.id.fixedOnly,R.id.percentOnly,R.id.pairsOnly};
+        for(int i=0;i<selectors.length;i++){
+            final int k=i;
+            findViewById(selectors[i]).setOnClickListener(v->{
+                if(adapter.kind==k){lv.smoothScrollToPosition(0);return;} adapter.kind=k;
+                adapter.applyFilter();showResult();
+                highlight();
+                lv.setSelection(0);motion.reveal();
+            });
+        }
+        highlight();
+        lv.setEmptyView(tvEmpty);
+
+        findViewById(R.id.btnRefresh).setOnClickListener(v -> locateAndFetch());
+        findViewById(R.id.btnSettings).setOnClickListener(v ->
+                startActivity(new Intent(this, SettingsActivity.class)));
+
+        if (!p.getBoolean("onboarded", false)) {
+            startActivity(new Intent(this, OnboardingActivity.class));
+        }
+        findViewById(R.id.btnClear).setOnClickListener(v -> {
+            etSearch.setText("");
+            adapter.setQuery("");showResult();
+        });
+        etSearch.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(Editable s) {
+                adapter.setQuery(s.toString());showResult();
+                findViewById(R.id.btnClear).setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
+            }
+        });
+
+        if (!p.contains("uid")) {
+            p.edit()
+             .putString("uid", "0")
+             .putString("silk_id", "0")
+             .putString("city_code", "110100")
+             .putString("lat", "39.904200")
+             .putString("lng", "116.407400")
+             .putString("session_id", "")
+             .putString("interval_min", "3")
+             .putString("quiet_start", "02:00")
+             .putString("quiet_end", "07:30")
+             .putBoolean("switch_all", true)
+             .putBoolean("switch_keyword", true)
+             .apply();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        boolean running = p.getBoolean(PollService.PREF_RUNNING, false);
+        if (running) {
+            // 自愈: 标记为运行中但服务可能已被系统/安装更新杀掉, 打开 App 必定拉活
+            Intent keep = new Intent(this, PollService.class);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(keep); else startService(keep);
+        }
+        tvStatus.setText(running ? "监听中" : "已停止");
+        tvStatus.setBackgroundResource(running ? R.drawable.bg_chip_green : R.drawable.bg_search);
+        tvStatus.setTextColor(running ? 0xFF1684CC : 0xFF9A9A9A);
+        tvSort.setText(sortNames[sortMode()] + " ▾");
+        if (!fetching && lastCards.isEmpty()) locateAndFetch();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
+        if (req == 1) {
+            boolean ok = false;
+            for (int r : results) if (r == PackageManager.PERMISSION_GRANTED) ok = true;
+            locateAndFetch();
+        }
+    }
+
+    volatile int generation;
+    void pin(JSONObject place){
+        double lat=place.optDouble("lat"),lng=place.optDouble("lng");
+        generation++;
+        SharedPreferences.Editor e=p.edit();
+        if(!p.contains("pin"))e.putString("gps_city",p.getString("city_code","110100"));
+        e.putString("pin",place.optString("title")).putString("lat",String.valueOf(lat))
+          .putString("lng",String.valueOf(lng)).putString("place_scope",place.optString("id"))
+          .putString("city_code",String.valueOf(place.optInt("city",0))).apply();
+        resetResults();locateAndFetch();
+    }
+
+    void resetResults(){
+        fetching=false;lastCards=new ArrayList<>();adapter.setData(lastCards);highlight();etSearch.setText("");
+    }
+    void useGps(){
+        int ticket=++generation;
+        fetching=false;
+        tvLoc.setText("手机定位中…");
+        LocHelper.fix(this,(lat,lng,src)->main.post(()->{
+            if(isDestroyed()||ticket!=generation)return;
+            if(lat==0||lng==0){
+                Toast.makeText(this,"定位失败，保留原地址",Toast.LENGTH_SHORT).show();
+                locateAndFetch();return;
+            }
+            p.edit().remove("pin").putString("place_scope","gps")
+              .putString("city_code",p.getString("gps_city",p.getString("city_code","110100"))).apply();
+            resetResults();applyGps(lat,lng,ticket);
+        }));
+    }
+    void applyGps(double lat,double lng,int ticket){
+        p.edit().putString("lat",String.valueOf(lat)).putString("lng",String.valueOf(lng)).apply();
+        tvLoc.setText("⌖ 手机定位 · 切换地址 ▾");
+        CityResolver.city(this,lat,lng,city->{
+            if(ticket==generation&&!isDestroyed()&&city!=null&&!city.isEmpty())
+                tvLoc.setText("⌖ "+city+" · 切换地址 ▾");
+        });
+        fetchWith(lat,lng);
+    }
+    void locateAndFetch(){
+        if(fetching)return;
+        int ticket=++generation;
+        if(p.contains("pin")){
+            tvLoc.setText("⌖ "+p.getString("pin","")+"  ▾");
+            fetchWith(prefsLat(),prefsLng());return;
+        }
+        if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
+            tvLoc.setText("⌖ 默认位置 · 切换地址 ▾");fetchWith(prefsLat(),prefsLng());return;
+        }
+        tvLoc.setText("⌖ 定位中 · 选择地址 ▾");
+        LocHelper.fix(this,(lat,lng,src)->main.post(()->{
+            if(isDestroyed()||ticket!=generation)return;
+            if(lat!=0&&lng!=0)applyGps(lat,lng,ticket);
+            else{tvLoc.setText("⌖ 上次位置 · 切换地址 ▾");fetchWith(prefsLat(),prefsLng());}
+        }));
+    }
+
+    void fetchWith(double lat, double lng) {
+        if (fetching) return;
+        final int request=generation;
+        fetching = true;
+        tvEmpty.setText("正在获取附近活动…");
+        tvEmpty.setVisibility(View.VISIBLE);
+        lv.setVisibility(View.GONE);
+        pool.execute(() -> {
+            try {
+                if(request!=generation)return;
+                XcApi api = buildApi();
+                JSONArray items = api.fetchFeedAll(lat, lng);
+                List<CardAdapter.Card> cards = buildCards(items);
+                Set<Long> fresh = loadFreshIds();
+                main.post(() -> {
+                    if(request!=generation||isDestroyed())return;
+                    lastCards = cards;
+                    fetching = false;
+                    applySort();
+                    if(!api.warning.isEmpty())Toast.makeText(this,api.warning,Toast.LENGTH_LONG).show();
+                    showResult();
+                });
+            } catch (Exception e) {
+                main.post(() -> {
+                    if(request!=generation||isDestroyed())return;
+                    fetching = false;
+                    tvEmpty.setText("获取失败: " + e.getMessage() + "\n点⟳重试");
+                    tvEmpty.setVisibility(View.VISIBLE);
+                    lv.setVisibility(View.GONE);
+                    Toast.makeText(this, "刷新失败", Toast.LENGTH_SHORT).show();
+                });
+            }
+        });
+    }
+
+    JSONArray mergeUpcoming(JSONArray feed) {
+        try {
+            Set<Long> ids = new HashSet<>();
+            for (int i = 0; i < feed.length(); i++) {
+                ids.add(feed.getJSONObject(i).optLong("promotion_id", 0));
+            }
+            JSONArray cached = PollService.readUpcoming(getFilesDir());
+            for (int i = 0; i < cached.length(); i++) {
+                JSONObject it = cached.getJSONObject(i);
+                long pid = it.optLong("promotion_id", 0);
+                if (pid != 0 && !ids.contains(pid)) {
+                    ids.add(pid);
+                    feed.put(it);
+                }
+            }
+        } catch (Exception ignore) { }
+        return feed;
+    }
+
+    List<CardAdapter.Card> buildCards(JSONArray items) throws Exception {
+        boolean same=p.getString("place_scope","gps").equals(p.getString("poll_scope","gps"));
+        
+        Set<Long> fresh = same?loadFreshIds():new HashSet<>();
+        List<CardAdapter.Card> cards = new ArrayList<>();
+        // 一条活动一张卡，不再把同店活动合并隐藏；列表与巡检使用同一份全量数据。
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject it = items.getJSONObject(i);
+            if(it.optBoolean("rate_card") && !it.optBoolean("waimai"))continue;
+            JSONObject st = it.optJSONObject("store") != null ? it.optJSONObject("store") : new JSONObject();
+
+            CardAdapter.Card c = new CardAdapter.Card();
+            c.key = it.optLong("promotion_id", it.optLong("same_group_id", i));
+            c.name = st.optString("name", "未知店铺");
+            c.icon = st.optString("icon", "");
+            if (c.icon.isEmpty()) c.icon = it.optString("icon", "");
+            c.platform = st.optInt("store_platform", it.optInt("store_platform", 0));
+            int dist = it.optInt("distance", -1);
+            c.distText = dist >= 0 ? (dist >= 1000 ? String.format("%.1fkm", dist / 1000.0) : dist + "m") : "";
+            c.acts = 1;
+            c.extraText = null;
+            int om = it.optInt("order_money", 0);
+            int rb = it.optInt("user_rebate", 0);
+            // 官方语义: rebate_condition==99 -> 无需评价; order_money==0 -> 无实付要求
+            c.noReview = it.optInt("rebate_condition", 0) == 99;
+            c.rebateVal = rb; c.threshold=om; c.cap=it.optInt("cap_fen");
+            String ry = rb % 100 == 0 ? String.valueOf(rb / 100) : String.format("%.1f", rb / 100.0);
+            c.rebateText = om > 0
+                    ? "满" + (om % 100 == 0 ? om / 100 : String.format("%.1f", om / 100.0)) + "返" + ry
+                    : "最高返" + ry;
+            if (om == 0) c.extraText = "无实付要求";
+            else {
+                JSONObject pc = it.optJSONObject("promotion_condition");
+                if (pc != null && pc.length() > 0) c.extraText = "券专享";
+            }
+            if(it.optBoolean("rate_card")){
+                c.percent=true;c.wm=it.optBoolean("waimai");
+                c.bp=it.optInt("rate_bp");
+                c.rebateText=Rates.label(it);
+                c.extraText=it.optString("rate_cap");
+                c.distText=it.optString("rate_distance",c.distText);
+            }
+            StorePairs.identify(c,st);
+            c.notStarted = PollService.isNotStarted(it);
+            c.timeText = c.notStarted
+                    ? "未开抢 · " + it.optString("start_time_hour", "时间待定") + " 开抢"
+                    : (it.optString("start_time_hour", "00:00")) + "-" + (it.optString("end_time_hour", "23:59")) + " 可抢";
+            if(c.percent)c.timeText=it.optString("rate_note","以平台为准");
+            c.quota = it.optInt("left_number", 0);
+            c.quotaPct = Math.max(0,Math.min(100, c.quota * 8));
+            c.isNew = fresh.contains(it.optLong("promotion_id", 0));
+            cards.add(c);
+        }
+        return cards;
+    }
+
+    static float distanceMeters(String s){
+        if(s==null||s.isEmpty())return Float.POSITIVE_INFINITY;
+        try{return Float.parseFloat(s.replace("km","").replace("m","").replace("公里","").replace("米","").trim())*((s.contains("km")||s.contains("公里"))?1000:1);}
+        catch(Exception e){return Float.POSITIVE_INFINITY;}
+    }
+    static float parseFloat(String s) {
+        try { return Float.parseFloat(s.replace("km", "").replace("m", "")); } catch (Exception e) { return 99f; }
+    }
+
+
+
+    Set<Long> loadFreshIds() {
+        Set<Long> fresh = new HashSet<>();
+        try {
+            File f = new File(getFilesDir(), "state.json");
+            if (!f.exists()) return fresh;
+            FileInputStream fin = new FileInputStream(f);
+            byte[] buf = new byte[(int) f.length()];
+            int n = fin.read(buf);
+            fin.close();
+            JSONObject o = new JSONObject(new String(buf, 0, Math.max(n, 0), "UTF-8"));
+            long now = System.currentTimeMillis() / 1000;
+            Iterator<String> keys = o.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                long fs = o.getJSONObject(k).optLong("fs", 0);
+                if (fs > 0 && now - fs < 1800) fresh.add(Long.parseLong(k));
+            }
+        } catch (Exception ignore) { }
+        return fresh;
+    }
+
+    double prefsLat() { try { return Double.parseDouble(p.getString("lat", "39.904200")); } catch (Exception e) { return 39.904200; } }
+    double prefsLng() { try { return Double.parseDouble(p.getString("lng", "116.407400")); } catch (Exception e) { return 116.407400; } }
+
+    XcApi buildApi() {
+        XcApi a = new XcApi();
+        a.wm=new WmFeed(getApplicationContext());
+        a.token = p.getString("token", "");
+        a.uid = parseL(p.getString("uid", "0"));
+        a.silkId = parseL(p.getString("silk_id", "0"));
+        a.cityCode = (int) parseL(p.getString("city_code", "110100"));
+        a.sessionId = p.getString("session_id", "");
+        return a;
+    }
+
+    static long parseL(String s) { try { return Long.parseLong(s.trim()); } catch (Exception e) { return 0; } }
+}
+
+

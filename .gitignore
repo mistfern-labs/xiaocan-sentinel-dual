@@ -1,0 +1,17 @@
+dualbuild/
+*.apk
+*.idsig
+*.jks
+*.keystore
+*.pem
+*.p12
+*.log
+*.zip
+*.class
+*.dex
+*.jar
+.env*
+local.properties
+__pycache__/
+.idea/
+.gradle/
