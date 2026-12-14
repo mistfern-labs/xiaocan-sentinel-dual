@@ -402,7 +402,7 @@ public class HomeActivity extends Activity {
         }
         tvStatus.setText(running ? "监听中" : "已停止");
         tvStatus.setBackgroundResource(running ? R.drawable.bg_chip_green : R.drawable.bg_search);
-        tvStatus.setTextColor(running ? 0xFF1684CC : 0xFF9A9A9A);
+        tvStatus.setTextColor(running ? 0xFF086392 : 0xFF536D82);
         tvSort.setText(sortNames[sortMode()] + " ▾");
         updateRecentSearches();
         if (!lastCards.isEmpty()) showResult();

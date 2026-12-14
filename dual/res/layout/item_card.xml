@@ -8,14 +8,14 @@
     android:padding="14dp">
 
     <FrameLayout
-        android:layout_width="76dp"
-        android:layout_height="76dp">
+        android:layout_width="66dp"
+        android:layout_height="66dp">
 
         <ImageView
             android:id="@+id/ivIcon"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="#F0F0F0"
+            android:background="@drawable/bg_logo"
             android:scaleType="centerCrop" />
 
         <TextView
@@ -28,7 +28,7 @@
             android:paddingRight="5dp"
             android:paddingTop="1dp"
             android:paddingBottom="1dp"
-            android:text="NEW"
+            android:text="上新"
             android:textColor="#FFFFFF"
             android:textSize="9sp"
             android:textStyle="bold"
@@ -53,8 +53,8 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:maxLines="2"
-                android:textColor="#1A1A1A"
-                android:textSize="15sp"
+                android:textColor="#102F49"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -62,7 +62,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginLeft="8dp"
-                android:textColor="#9A9A9A"
+                android:textColor="#516E88"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -83,14 +83,14 @@
                 android:paddingTop="1dp"
                 android:paddingBottom="1dp"
                 android:textColor="#1478BE"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/tvCount"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginLeft="8dp"
-                android:textColor="#9A9A9A"
+                android:textColor="#516E88"
                 android:textSize="11sp" />
 
             <TextView
@@ -98,8 +98,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginLeft="8dp"
-                android:textColor="#AAAAAA"
-                android:textSize="10sp" />
+                android:textColor="#526E86"
+                android:textSize="11sp" />
 
         </LinearLayout>
 
@@ -114,7 +114,7 @@
                 android:id="@+id/tvNoReview"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="6dp"
+                android:layout_marginRight="6dp"
                 android:background="@drawable/bg_chip_green"
                 android:paddingLeft="6dp"
                 android:paddingRight="6dp"
@@ -122,20 +122,20 @@
                 android:paddingBottom="2dp"
                 android:text="无需评价"
                 android:textColor="#1684CC"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/tvExtra"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="6dp"
+                android:layout_marginRight="6dp"
                 android:background="@drawable/bg_chip_orange"
                 android:paddingLeft="6dp"
                 android:paddingRight="6dp"
                 android:paddingTop="2dp"
                 android:paddingBottom="2dp"
                 android:textColor="#0871C4"
-                android:textSize="10sp"
+                android:textSize="11sp"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -156,15 +156,23 @@
                 android:paddingTop="2dp"
                 android:paddingBottom="2dp"
                 android:textColor="#FFFFFF"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
             <ProgressBar
                 android:id="@+id/pbQuota"
                 style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="0dp"
                 android:layout_height="6dp"
-                android:layout_marginLeft="10dp"
+                android:layout_marginLeft="0dp"
                 android:layout_weight="1"
                 android:progressDrawable="@drawable/quota_bar" />
 

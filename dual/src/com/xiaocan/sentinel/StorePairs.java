@@ -158,7 +158,7 @@ final class StorePairs {
         Card first=g.first();
         LinearLayout head=new LinearLayout(ctx);head.setGravity(16);box.addView(head,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(ctx);logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        logo.setBackgroundResource(R.drawable.bg_search);logo.setClipToOutline(true);
+        logo.setBackgroundResource(R.drawable.bg_logo);logo.setClipToOutline(true);
         head.addView(logo,dp(ctx,60),dp(ctx,60));
         String pic=first.icon;
         if(pic==null||pic.isEmpty())pic=g.rates.get(0).icon;
@@ -259,8 +259,10 @@ final class StorePairs {
             LinearLayout line=new LinearLayout(ctx);root.addView(line,new LinearLayout.LayoutParams(-1,-2));
             for(String key:keys){
                 TextView button=new TextView(ctx);button.setText(key);button.setTextSize(key.length()>1?14:19);
-                button.setGravity(17);button.setBackgroundResource(R.drawable.offer_link);button.setTextColor(0xff075b9e);
-                LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,dp(ctx,43),1);params.setMargins(5,6,5,0);
+                button.setGravity(17);boolean backspace = key.equals("退格");
+                button.setBackgroundResource(backspace ? R.drawable.bg_rate : R.drawable.bg_search);
+                button.setTextColor(backspace ? 0xffffffff : 0xff075b9e);
+                LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,dp(ctx,43),1);params.setMargins(dp(ctx,3),dp(ctx,5),dp(ctx,3),0);
                 line.addView(button,params);Motion.press(button);
                 button.setOnClickListener(v->{
                     String val=field.getText().toString();

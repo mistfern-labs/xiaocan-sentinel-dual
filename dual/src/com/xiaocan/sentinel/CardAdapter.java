@@ -252,6 +252,7 @@ public class CardAdapter extends BaseAdapter {
             h.tvTime = v.findViewById(R.id.tvTime);
             h.pbQuota = v.findViewById(R.id.pbQuota);
             h.tvQuota = v.findViewById(R.id.tvQuota);
+            h.ivIcon.setClipToOutline(true);
             h.actions = new LinearLayout(ctx);
             ((LinearLayout) h.tvName.getParent().getParent()).addView(h.actions);
             v.setTag(h);

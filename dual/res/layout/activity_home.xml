@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F1F8FE"
+    android:background="#F2F7FC"
     android:orientation="vertical">
 
     <LinearLayout
@@ -13,8 +13,8 @@
         android:orientation="vertical"
         android:paddingLeft="20dp"
         android:paddingRight="20dp"
-        android:paddingTop="10dp"
-        android:paddingBottom="14dp">
+        android:paddingTop="4dp"
+        android:paddingBottom="10dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -28,7 +28,7 @@
                 android:layout_weight="1"
                 android:text="小蚕哨兵"
                 android:textColor="#103C64"
-                android:textSize="19sp"
+                android:textSize="21sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -45,23 +45,14 @@
                 android:textSize="11sp" />
 
             <TextView
-                android:id="@+id/tvSort"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginRight="6dp"
-                android:padding="6dp"
-                android:text="按距离 ▾"
-                android:textColor="#0874BC"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
                 android:id="@+id/btnSettings"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:padding="6dp"
+                android:minHeight="42dp"
+                android:gravity="center"
                 android:text="设置"
-                android:textColor="#666666"
+                android:textColor="#165985"
                 android:textSize="14sp" />
         </LinearLayout>
 
@@ -110,11 +101,11 @@
             android:paddingTop="9dp"
             android:paddingBottom="9dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="🔍"
-                android:textSize="13sp" />
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_search" />
 
             <EditText
                 android:id="@+id/etSearch"
@@ -127,7 +118,7 @@
                 android:inputType="text"
                 android:imeOptions="actionSearch"
                 android:maxLines="1"
-                android:textColor="#333333"
+                android:textColor="#153651"
                 android:textColorHint="#637E97"
                 android:textSize="14sp" />
 
@@ -177,17 +168,36 @@
             android:id="@+id/filterBar"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingHorizontal="12dp"
+            android:paddingHorizontal="15dp"
+            android:paddingTop="7dp"
+            android:showDividers="middle"
+            android:divider="@drawable/filter_space"
             android:orientation="horizontal" />
     </HorizontalScrollView>
-    <TextView
-        android:id="@+id/resultSummary"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="3dp"
-        android:textColor="#446482"
-        android:textSize="12sp" />
+        android:gravity="center_vertical"
+        android:paddingHorizontal="16dp">
+        <TextView
+            android:id="@+id/resultSummary"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:textColor="#405F79"
+            android:textSize="12sp" />
+            <TextView
+                android:id="@+id/tvSort"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="42dp"
+                android:gravity="center"
+                android:padding="6dp"
+                android:text="按距离 ▾"
+                android:textColor="#0874BC"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+    </LinearLayout>
     <ListView
         android:id="@+id/listView"
         android:layout_width="match_parent"
@@ -199,7 +209,7 @@
         android:paddingBottom="12dp"
         android:paddingLeft="14dp"
         android:paddingRight="14dp"
-        android:paddingTop="12dp"
+        android:paddingTop="1dp"
         android:scrollbars="none" />
 
     <TextView
@@ -209,7 +219,7 @@
         android:layout_weight="1"
         android:gravity="center"
         android:text="正在获取附近活动…"
-        android:textColor="#AAAAAA"
+        android:textColor="#526E86"
         android:textSize="14sp"
         android:visibility="gone" />
 </LinearLayout>
