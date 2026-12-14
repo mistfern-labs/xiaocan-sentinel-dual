@@ -49,6 +49,7 @@ public class CardAdapter extends BaseAdapter {
 
     boolean favoritesOnly, stockOnly, profitOnly, sortNet;
     boolean hideSoldOut, noReviewOnly;
+    String scope = "gps";
     int platformFilter, maxMeters;
     final int[] counts = new int[4];
 
@@ -121,10 +122,12 @@ public class CardAdapter extends BaseAdapter {
             preferences.edit().putStringSet("stores", new HashSet<>(favorites)).apply();
             applyFilter();
         });
-        for (TextView button : new TextView[]{copy, star}) {
+        TextView chart = StorePairs.text(actions, "库存走势", 13, 0xff0874bc, 0, true);
+        chart.setOnClickListener(v -> MonitorViews.chart(ctx, scope, card, group));
+        for (TextView button : new TextView[]{copy, star, chart}) {
             button.setGravity(android.view.Gravity.CENTER);
             button.setMinHeight(StorePairs.dp(ctx, 42));
-            button.setMinWidth(StorePairs.dp(ctx, 72));
+            button.setMinWidth(StorePairs.dp(ctx, 60));
         }
     }
 
@@ -248,8 +251,9 @@ public class CardAdapter extends BaseAdapter {
         }
         h.tvTime.setText(card.timeText);
 
+        h.pbQuota.setVisibility(card.quota < 0 ? View.GONE : View.VISIBLE);
         h.pbQuota.setProgress(card.notStarted ? 0 : card.quotaPct);
-        h.tvQuota.setText(card.notStarted ? "未开抢" : card.quota<0?"名额待确认":(card.quota > 0 ? "还剩 " + card.quota + " 份" : "已抢光"));
+        h.tvQuota.setText(card.notStarted ? "未开抢" : card.quota<0?"平台未提供名额":(card.quota > 0 ? "还剩 " + card.quota + " 份" : "已抢光"));
         h.tvQuota.setTextColor(card.notStarted ? 0xFF1478BE : (card.quota > 0 ? (card.quota <= 3 ? 0xFFFF3B30 : 0xFF0871C4) : 0xFFBBBBBB));
 
         v.setOnClickListener(v1 -> {

@@ -425,6 +425,7 @@ public class HomeActivity extends Activity {
     void fetchWith(double lat, double lng) {
         if (fetching) return;
         final int request=generation;
+        final String scope = p.getString("place_scope", "gps");
         fetching = true;
         highlight();
         tvEmpty.setText("正在获取附近活动…");
@@ -436,9 +437,10 @@ public class HomeActivity extends Activity {
                 XcApi api = buildApi();
                 JSONArray items = api.fetchFeedAll(lat, lng);
                 List<CardAdapter.Card> cards = buildCards(items);
-                Set<Long> fresh = loadFreshIds();
+                if (request == generation) MonitorData.record(p, scope, items, System.currentTimeMillis());
                 main.post(() -> {
                     if(request!=generation||isDestroyed())return;
+                    adapter.scope = scope;
                     lastCards = cards;
                     String time = new SimpleDateFormat("HH:mm:ss", java.util.Locale.CHINA).format(new Date());
                     lastRefresh = (api.warning.isEmpty() ? "上次刷新 " : "部分刷新 ") + time;
@@ -485,9 +487,8 @@ public class HomeActivity extends Activity {
     }
 
     List<CardAdapter.Card> buildCards(JSONArray items) throws Exception {
-        boolean same=p.getString("place_scope","gps").equals(p.getString("poll_scope","gps"));
-        
-        Set<Long> fresh = same?loadFreshIds():new HashSet<>();
+
+        Set<Long> fresh = loadFreshIds();
         List<CardAdapter.Card> cards = new ArrayList<>();
         // 一条活动一张卡，不再把同店活动合并隐藏；列表与巡检使用同一份全量数据。
         for (int i = 0; i < items.length(); i++) {
@@ -534,7 +535,7 @@ public class HomeActivity extends Activity {
                     ? "未开抢 · " + it.optString("start_time_hour", "时间待定") + " 开抢"
                     : (it.optString("start_time_hour", "00:00")) + "-" + (it.optString("end_time_hour", "23:59")) + " 可抢";
             if(c.percent)c.timeText=it.optString("rate_note","以平台为准");
-            c.quota = it.optInt("left_number", -1);
+            c.quota = MonitorData.quota(it);
             c.quotaPct = Math.max(0,Math.min(100, c.quota * 8));
             c.isNew = fresh.contains(it.optLong("promotion_id", 0));
             cards.add(c);
@@ -545,7 +546,7 @@ public class HomeActivity extends Activity {
     Set<Long> loadFreshIds() {
         Set<Long> fresh = new HashSet<>();
         try {
-            File f = new File(getFilesDir(), "state.json");
+            File f = new File(getFilesDir(), PollService.prefix(p, p.getString("place_scope","gps")) + "state.json");
             if (!f.exists()) return fresh;
             FileInputStream fin = new FileInputStream(f);
             byte[] buf = new byte[(int) f.length()];

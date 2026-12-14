@@ -274,7 +274,7 @@ final class StorePairs {
         parent.addView(v,new LinearLayout.LayoutParams(0,-2,weight));return v;
     }
     static String detail(Card c){
-        String left=c.notStarted?"未开抢":c.quota<0?"名额待确认":c.quota==0?"已抢光":"剩 "+c.quota+" 份";
+        String left=c.notStarted?"未开抢":c.quota<0?"平台未提供名额":c.quota==0?"已抢光":"剩 "+c.quota+" 份";
         String time=c.timeText==null?"":c.timeText.replace("比例返 · ","").replace("比例返","");
         return left+(c.noReview?"  ·  无需评价":"")+(time.isEmpty()?"":"  ·  "+time)+(!c.percent&&c.extraText!=null?"  ·  "+c.extraText:"");
     }

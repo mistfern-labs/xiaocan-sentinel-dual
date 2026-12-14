@@ -38,6 +38,9 @@ final class WmFeed {
   int bp=WmRule.ratio(val(sku,"takeawayPlatform"),val(sku,"meituanRatio"));
   String name=val(o,"shopName"),uid=val(o,"id"),icon=val(o,"logoAddress");
   if(bp==0||name.isEmpty())return;
+  int quota = MonitorData.quota(sku);
+  JSONArray plans = o.optJSONArray("overbearfoodList");
+  if (quota < 0 && plans != null && plans.length() == 1) quota = MonitorData.quota(o);
   int cap=WmRule.hundredths(val(sku,"maxReturnMoney"));
   String time=val(sku,"releaseTimeQuantum");
   String rule=switch(val(sku,"mealType")){
@@ -54,7 +57,7 @@ final class WmFeed {
   out.put(new JSONObject().put("promotion_id",id).put("store",st).put("store_platform",1).put("rate_card",true).put("waimai",true)
    .put("rebate_condition", "无需评价".equals(rule) ? 99 : 0)
    .put("rate_bp",bp).put("cap_fen",cap).put("rate_cap",cap>0?"最高¥"+Rates.display(cap):"上限待确认")
-   .put("rate_distance",val(o,"distance")).put("left_number",sku.optInt("surplusNumber",-1))
+   .put("rate_distance",val(o,"distance")).put("left_number",quota)
    .put("rate_note","歪麦 · "+(rule.isEmpty()?"核对要求":rule)+" "+time));
  }
 }

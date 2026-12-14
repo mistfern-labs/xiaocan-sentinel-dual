@@ -77,6 +77,7 @@ public class SettingsActivity extends Activity {
         root.addView(card(runCard()));
         root.addView(card(permCard()));
         root.addView(card(ruleCard()));
+        root.addView(card(MonitorViews.settings(this, p)));
         root.addView(card(kwCard()));
         root.addView(card(filterCard()));
         root.addView(card(freqCard()));
@@ -312,7 +313,7 @@ public class SettingsActivity extends Activity {
     void setPairAlert(String key, boolean checked) {
         SharedPreferences.Editor editor = p.edit().putBoolean(key, checked);
         if (!checked && !p.getBoolean(key.equals("pair_new") ? "pair_restock" : "pair_new", false))
-            editor.remove("pair_snapshot");
+            editor.remove("pair_snapshot").putLong("pair_epoch", System.currentTimeMillis());
         editor.apply();
     }
 
@@ -572,13 +573,13 @@ public class SettingsActivity extends Activity {
         TextView scope = new TextView(this);
         scope.setTextSize(13);
         scope.setTextColor(0xFF666666);
-        scope.setText("巡检范围: 全部活动 (自动翻页至结束)");
+        scope.setText("巡检范围 · 所选地址附近活动");
         scope.setPadding(0, (int) (12 * getResources().getDisplayMetrics().density), 0, 0);
         box.addView(scope);
         TextView hint2 = new TextView(this);
         hint2.setTextSize(11);
         hint2.setTextColor(0xFFB0B0B0);
-        hint2.setText("首页和后台巡检使用同一份全量活动数据");
+        hint2.setText("每轮查询一个地址，多地址轮流巡检；歪麦匿名查询最多两页");
         hint2.setPadding(0, (int) (6 * getResources().getDisplayMetrics().density), 0, 0);
         box.addView(hint2);
 

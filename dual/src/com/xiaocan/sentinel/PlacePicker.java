@@ -20,7 +20,7 @@ final class PlacePicker {
   h=activity;p=h.p;
   content=column();content.setPadding(dp(18),dp(12),dp(18),0);
   StorePairs.text(content,"选择收餐地址",20,0xff163E60,3,true);
-  StorePairs.text(content,"首页和后台巡检共用。只改变查询地点，不修改系统定位。",12,0xff526D84,6,false);
+  StorePairs.text(content,"后台默认跟随首页，可在设置中单独选择监控地址。",12,0xff526D84,6,false);
   LinearLayout bar=new LinearLayout(h);bar.setGravity(Gravity.CENTER_VERTICAL);content.addView(bar);
   input=new EditText(h);input.setSingleLine();input.setHint("城市 + 小区、学校或商圈");input.setTextSize(14);
   input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
@@ -59,15 +59,21 @@ final class PlacePicker {
    StorePairs.text(row,title,15,0xff163354,0,true);
    StorePairs.text(row,detail,12,0xff527795,2,false);
    row.setOnClickListener(v->choose(place));
-   if(recent){int index=i;row.setOnLongClickListener(v->{JSONArray saved=history();saved.remove(index);p.edit().putString("places",saved.toString()).apply();recent();return true;});}
+   if(recent){int index=i;row.setOnLongClickListener(v->{if (p.getStringSet("watch_ids", Collections.emptySet()).contains(place.optString("id"))) {
+       Toast.makeText(h,"请先在设置中取消监控该地址",Toast.LENGTH_SHORT).show();
+       return true;
+   }
+   JSONArray saved=history();saved.remove(index);p.edit().putString("places",saved.toString()).apply();recent();return true;});}
    results.addView(row);View line=new View(h);line.setBackgroundColor(0xffeeeeee);results.addView(line,new LinearLayout.LayoutParams(-1,1));
   }
  }
  void choose(JSONObject place){
   JSONArray next=new JSONArray().put(place),old=history();
-  for(int i=0;i<old.length()&&next.length()<8;i++){
+  Set<String> monitored = p.getStringSet("watch_ids", Collections.emptySet());
+  for(int i=0;i<old.length();i++){
    JSONObject o=old.optJSONObject(i);
-   if(o!=null&&!o.optString("id").equals(place.optString("id")))next.put(o);
+   if(o!=null&&!o.optString("id").equals(place.optString("id"))
+       && (next.length()<8 || monitored.contains(o.optString("id")))) next.put(o);
   }
   p.edit().putString("places",next.toString()).apply();
   dialog.dismiss();h.pin(place);

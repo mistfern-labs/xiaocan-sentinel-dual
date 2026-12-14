@@ -43,7 +43,25 @@ public class PollService extends Service {
 
     final Handler handler = new Handler(Looper.getMainLooper());
     final ExecutorService pool = Executors.newSingleThreadExecutor();
-    XcApi api;
+    String filePrefix = "";
+    String locationTitle = "";
+    String activeScope = "gps";
+    final Map<String, Integer> failures = new HashMap<>();
+    final Map<String, Long> retryAt = new HashMap<>();
+
+    static String prefix(SharedPreferences prefs, String scope) {
+        String legacy = prefs.getString("legacy_scope", prefs.getString("poll_scope", "gps"));
+        return scope.equals(legacy) ? "" : MonitorData.key(scope) + "_";
+    }
+
+    void loadLocation(SharedPreferences prefs, String scope) {
+        filePrefix = prefix(prefs, scope);
+        items.clear();
+        archive.clear();
+        hadPriorState = false;
+        loadState();
+        loadArchive();
+    }
     volatile boolean running = false;
     int consecutiveFails = 0;
     long lastPollTs = 0;
@@ -122,7 +140,7 @@ public class PollService extends Service {
             });
             return START_STICKY;
         }
-        startPolling();
+        if (!running) startPolling();
         return START_STICKY;
     }
 
@@ -154,9 +172,7 @@ public class PollService extends Service {
         running = true;
         getSharedPreferences(getPackageName(), MODE_PRIVATE).edit().putBoolean(PREF_RUNNING, true).apply();
         createChannels();
-        loadState();
-        loadArchive();
-        api = buildApi();
+
         startForeground(1, buildServiceNotification("初始化..."));
         scheduleNext(1500);
     }
@@ -183,7 +199,9 @@ public class PollService extends Service {
         if (!running) return;
         nextOpenReminderAt = 0;
         SharedPreferences p = getSharedPreferences(getPackageName(), MODE_PRIVATE);
-        String scope=p.getString("place_scope","gps");
+        String scope = p.getString("place_scope", "gps");
+        locationTitle = p.getString("pin", "当前定位");
+        int city = parseInt(p.getString("city_code", "110100"), 110100);
         double lat = parseD(p.getString("lat", "39.904200"), 39.904200);
         double lng = parseD(p.getString("lng", "116.407400"), 116.407400);
         if (inQuietHours()) {
@@ -194,23 +212,46 @@ public class PollService extends Service {
             appendLog("静默时段, 跳过本次巡检");
             return;
         }
+        if (!p.contains("legacy_scope"))
+            p.edit().putString("legacy_scope", p.getString("poll_scope", "gps")).apply();
+        List<JSONObject> targets = MonitorData.selected(p);
+        if (!targets.isEmpty()) {
+            int index = Math.floorMod(p.getInt("watch_next", 0), targets.size());
+            JSONObject target = targets.get(index);
+            p.edit().putInt("watch_next", (index + 1) % targets.size()).apply();
+            scope = target.optString("id");
+            locationTitle = target.optString("title", "监控地址");
+            lat = target.optDouble("lat");
+            lng = target.optDouble("lng");
+            city = target.optInt("city");
+        }
+        activeScope = scope;
+        consecutiveFails = failures.getOrDefault(scope, 0);
+        int interval = parseInt(p.getString("interval_min", "3"), 3);
+        if (retryAt.getOrDefault(scope, 0L) > System.currentTimeMillis()) {
+            scheduleNext(minutesMs(interval));
+            return;
+        }
         try {
-            api=buildApi();
+            XcApi api = buildApi();
+            api.cityCode = city;
             JSONArray list = api.fetchFeedAll(lat, lng);
-            if(!scope.equals(p.getString("place_scope","gps"))){scheduleNext(5000);return;}
-            boolean moved=!scope.equals(p.getString("poll_scope","gps"));
-            if(moved){
-                ensureStateLoaded();items.clear();archive.clear();hadPriorState=false;
+            if (!running) return;
+            if (!stillSelected(p, scope) || inQuietHours()) {
+                scheduleNext(minutesMs(interval));
+                return;
             }
+            loadLocation(p, scope);
+            MonitorData.record(p, scope, list, System.currentTimeMillis());
             handleSuccess(list);
-            if (running && api.warning.isEmpty() && !inQuietHours()) {
+            if (running && !inQuietHours()) {
                 try {
-                    checkPairs(p, scope, list);
+                    if (api.warning.isEmpty()) checkPairs(p, scope, list);
+                    checkGap(p, scope, list);
                 } catch (Exception error) {
-                    appendLog("双返提醒处理失败，其他巡检继续");
+                    appendLog("双返或金额差提醒处理失败");
                 }
             }
-            if(moved)p.edit().putString("poll_scope",scope).apply();
             consecutiveFails = 0;
             lastPollTs = System.currentTimeMillis();
         } catch (XcApi.ApiException e) {
@@ -218,12 +259,17 @@ public class PollService extends Service {
         } catch (Exception e) {
             handleFailure(e.getClass().getSimpleName() + ": " + e.getMessage());
         }
+        if (!running) return;
+        failures.put(scope, consecutiveFails);
+        lastStatus = locationTitle + " · " + lastStatus;
         updateServiceNotification();
         int baseMin = parseInt(p.getString("interval_min", "3"), 3);
         long delay;
         if (consecutiveFails > 0) {
             long backoff = minutesMs(baseMin) * (1L << Math.min(consecutiveFails, 5));
             delay = Math.min(backoff, minutesMs(60));
+            retryAt.put(scope, System.currentTimeMillis() + delay);
+            if (targets.size() > 1) delay = minutesMs(baseMin);
         } else {
             delay = (long) (minutesMs(baseMin) * (0.75 + Math.random() * 0.5));
         }
@@ -284,7 +330,7 @@ public class PollService extends Service {
                 String storeName = store.optString("name", "");
                 int rebate = it.optInt("user_rebate", 0);
                 int orderMoney = it.optInt("order_money", 0);
-                int quota = it.optInt("left_number", 0);
+                int quota = MonitorData.quota(it);
                 int platform = store.optInt("store_platform", it.optInt("store_platform", 0));
                 long startTs = startTimestampSeconds(it);
                 boolean upcoming = startTs > nowSec;
@@ -353,7 +399,7 @@ public class PollService extends Service {
                 st.store = storeName;
                 st.rebate = rebate;
                 st.orderMoney = orderMoney;
-                st.quota = quota;
+                if (quota >= 0 || isNew) st.quota = quota;
                 if (quota == 0) st.notifiedRestock = false;
             }
 
@@ -366,7 +412,7 @@ public class PollService extends Service {
                     }
                 } else {
                     StringBuilder sb = new StringBuilder();
-                    for (int i = 0; i < batchNew.size() && i < 3; i++) {
+                    for (int i = 0; i < batchNew.size(); i++) {
                         String[] b = batchNew.get(i);
                         sb.append(b[0]).append(" ").append(b[1]);
                         if (Boolean.parseBoolean(b[4])) sb.append("（未开抢 ").append(b[3]).append("）");
@@ -400,7 +446,7 @@ public class PollService extends Service {
             lastStatus = "在售 " + list.length() + " · 新增 " + newCount + (pruned > 0 ? " · 清理 " + pruned : "");
             appendLog("巡检 在售 " + list.length() + " · 新增 " + newCount + (baseline ? " (首巡基线, 不推送)" : ""));
         } catch (Exception e) {
-            handleFailure("解析: " + e.getMessage());
+            throw new IllegalStateException("活动解析失败", e);
         }
     }
 
@@ -449,7 +495,7 @@ public class PollService extends Service {
     // 巡检日志: 最近 100 条, 设置页可视化
     File logFile() { return new File(getFilesDir(), "poll_log.txt"); }
 
-    File archiveFile() { return new File(getFilesDir(), "archive.json"); }
+    File archiveFile() { return new File(getFilesDir(), filePrefix + "archive.json"); }
 
     void loadArchive() {
         try {
@@ -472,7 +518,7 @@ public class PollService extends Service {
         } catch (Exception ignore) { }
     }
 
-    File upcomingFile() { return new File(getFilesDir(), "upcoming.json"); }
+    File upcomingFile() { return new File(getFilesDir(), filePrefix + "upcoming.json"); }
 
     void saveUpcoming(java.util.Collection<JSONObject> values) {
         try {
@@ -618,7 +664,7 @@ public class PollService extends Service {
     }
 
     // ---------- 持久化 ----------
-    File stateFile() { return new File(getFilesDir(), "state.json"); }
+    File stateFile() { return new File(getFilesDir(), filePrefix + "state.json"); }
 
     void loadState() {
         try {
@@ -711,17 +757,47 @@ public class PollService extends Service {
 
     void notifyAlert(String title, String storeName, int quota, String extra) {
         String text = storeName + (extra == null || extra.isEmpty() ? "" : " · " + extra)
-                + (quota > 0 ? " · 还剩" + quota + "份" : " · 暂无名额");
+                + (quota > 0 ? " · 还剩" + quota + "份" : quota == 0 ? " · 暂无名额" : " · 平台未提供名额");
         Notification.Builder b = new Notification.Builder(this, CH_ALERT)
                 .setSmallIcon(R.drawable.ic_app)
-                .setContentTitle(title)
+                .setContentTitle(locationTitle + " · " + title)
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setAutoCancel(true);
         Intent launch = getPackageManager().getLaunchIntentForPackage(TARGET_APP);
         if (launch != null) b.setContentIntent(PendingIntent.getActivity(this, (int) System.currentTimeMillis(), launch, PendingIntent.FLAG_IMMUTABLE));
-        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        nm.notify((int) (System.currentTimeMillis() & 0x7fffffff), b.build());
+        publish(++alertId, b.build(), title, text);
+    }
+
+    boolean stillSelected(SharedPreferences p, String scope) {
+        List<JSONObject> places = MonitorData.selected(p);
+        if (places.isEmpty()) return scope.equals(p.getString("place_scope", "gps"));
+        for (JSONObject place : places) if (scope.equals(place.optString("id"))) return true;
+        return false;
+    }
+
+    void checkGap(SharedPreferences prefs, String scope, JSONArray list) throws Exception {
+        int limit = prefs.getInt("gap_limit", -1);
+        if (limit < 0) return;
+        String field = "gap_" + MonitorData.key(scope);
+        String day = new SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(new Date());
+        JSONObject seen = new JSONObject(prefs.getString(field, "{}"));
+        if (!day.equals(seen.optString("day"))) seen = new JSONObject().put("day", day);
+        List<String> hits = new ArrayList<>();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject item = list.getJSONObject(i);
+            if (!MonitorData.matchesGap(item, limit, isNotStarted(item))) continue;
+            String id = item.optString("promotion_id");
+            JSONObject store = item.optJSONObject("store");
+            if (store == null || id.isEmpty() || seen.has(id)) continue;
+            int gap = item.optInt("order_money") - item.optInt("user_rebate");
+            hits.add(store.optString("name") + " ¥" + Estimate.money(gap));
+            seen.put(id, true);
+        }
+        if (hits.isEmpty() || !running || !stillSelected(prefs, scope) || inQuietHours()) return;
+        String text = String.join("、", hits);
+        notifySummary(1103, "金额差达标 · " + hits.size() + " 个活动", text, false);
+        prefs.edit().putString(field, seen.toString()).apply();
     }
 
     void checkPairs(SharedPreferences prefs, String scope, JSONArray list) throws Exception {
@@ -745,38 +821,56 @@ public class PollService extends Service {
         }
         String day = new SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(new Date());
         String region = day + ":" + Rates.stableId(scope);
-        PairAlerts changes = new PairAlerts(prefs.getString("pair_snapshot", ""), region);
+        String field = filePrefix + "pair_snapshot";
+        if (prefs.contains("pair_epoch")) region += ":" + prefs.getLong("pair_epoch", 0);
+        PairAlerts changes = new PairAlerts(prefs.getString(field, ""), region);
         for (StorePairs.Group group : StorePairs.find(cards)) changes.observe(group);
-        if (!running || !scope.equals(prefs.getString("place_scope", "gps"))) return;
-        prefs.edit().putString("pair_snapshot", changes.snapshot.toString()).apply();
+        if (!running || !stillSelected(prefs, scope)) return;
+        prefs.edit().putString(field, changes.snapshot.toString()).apply();
         if (fresh) notifyPairs(1101, "新增双返候选", changes.added);
         if (restock) notifyPairs(1102, "双返候选补货", changes.restocked);
     }
 
     void notifyPairs(int id, String title, List<String> names) {
         if (names.isEmpty()) return;
-        String detail = String.join("、", names.subList(0, Math.min(4, names.size())))
+        String detail = String.join("、", names)
                 + " · 双方有名额，请核对分店与叠加资格";
-        Intent open = new Intent(this, HomeActivity.class).putExtra("show_pairs", true);
+        notifySummary(id, title + " · " + names.size() + " 家", detail, true);
+    }
+
+    void notifySummary(int id, String title, String detail, boolean pairs) {
+        Intent open = new Intent(this, HomeActivity.class).putExtra("show_pairs", pairs);
         Notification notification = new Notification.Builder(this, CH_ALERT)
                 .setSmallIcon(R.drawable.ic_app)
-                .setContentTitle(title + " · " + names.size() + " 家")
+                .setContentTitle(locationTitle + " · " + title)
                 .setContentText(detail)
                 .setStyle(new Notification.BigTextStyle().bigText(detail))
                 .setContentIntent(PendingIntent.getActivity(this, id, open, PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true).build();
-        getSystemService(NotificationManager.class).notify(id, notification);
+        publish(id, notification, title, detail);
     }
 
     void notifySystem(String title, String text) {
         Notification.Builder b = new Notification.Builder(this, CH_SYS)
                 .setSmallIcon(R.drawable.ic_app)
-                .setContentTitle(title)
+                .setContentTitle(locationTitle + " · " + title)
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setAutoCancel(true);
-        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        nm.notify(1001, b.build());
+        publish(1001, b.build(), title, text);
+    }
+
+    int alertId = 2000;
+
+    void publish(int id, Notification notification, String title, String text) {
+        if (!running) return;
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        NotificationChannel channel = manager.getNotificationChannel(notification.getChannelId());
+        if (!manager.areNotificationsEnabled() || (channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE)) return;
+        manager.notify(MonitorData.key(activeScope), id, notification);
+        String time = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA).format(new Date());
+        MonitorData.push(getSharedPreferences(getPackageName(), MODE_PRIVATE),
+                time + " · " + locationTitle + "\n" + title + "\n" + text);
     }
 
     void updateServiceNotification() {
