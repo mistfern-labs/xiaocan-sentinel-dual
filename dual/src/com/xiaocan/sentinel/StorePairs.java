@@ -49,7 +49,14 @@ final class StorePairs {
             return !requireProfit || net(fixed, rate) < 0;
         }
 
+        double bestScore;
+
         boolean select(boolean stock, boolean profit, boolean hideSoldOut, boolean noReviewOnly) {
+            return select(stock, profit, hideSoldOut, noReviewOnly, 0);
+        }
+
+        boolean select(boolean stock, boolean profit, boolean hideSoldOut, boolean noReviewOnly, int mode) {
+            bestScore = Double.POSITIVE_INFINITY;
             this.noReviewOnly = noReviewOnly;
             this.hideSoldOut = hideSoldOut;
             requireStock = stock;
@@ -60,6 +67,8 @@ final class StorePairs {
                 for (Card rate : rates) {
                     if (!accepts(offer, rate)) continue;
                     found = true;
+                    if (mode >= 5) bestScore = Math.min(bestScore,
+                            CardAdapter.offerScore(mode == 5 ? rate : offer, mode));
                     bestNet = Math.min(bestNet, net(offer, rate));
                 }
             }

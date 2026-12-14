@@ -90,6 +90,18 @@ public class MonitorTest {
         assert PollService.savedStore(saved, offer, branch);
         assert !PollService.savedStore(saved, offer, branch.put("id", 72));
         assert !PollService.savedStore(saved, offer, branch.put("id", 71).put("store_platform", 2));
+        CardAdapter.Card fixed = new CardAdapter.Card();
+        fixed.threshold = 2000;
+        fixed.rebateVal = 1500;
+        assert CardAdapter.offerScore(fixed, 5) == -0.75;
+        assert CardAdapter.offerScore(fixed, 6) == 500;
+        fixed.threshold = 0;
+        assert Double.isInfinite(CardAdapter.offerScore(fixed, 5));
+        CardAdapter.Card rateOffer = new CardAdapter.Card();
+        rateOffer.percent = true;
+        rateOffer.bp = 8000;
+        assert CardAdapter.offerScore(rateOffer, 5) == -0.8;
+        assert Double.isInfinite(CardAdapter.offerScore(rateOffer, 6));
         assert PollService.chipText(1999, 1234).equals("满19.99返12.34");
         assert PollService.quietAt("23:00", "7:30", "23:00");
         assert PollService.quietAt("23:00", "7:30", "00:15");

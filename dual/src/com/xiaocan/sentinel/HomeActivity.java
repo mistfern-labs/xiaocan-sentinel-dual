@@ -47,7 +47,7 @@ public class HomeActivity extends Activity {
     HorizontalScrollView recentSearches;
     CardAdapter adapter;
     List<CardAdapter.Card> lastCards = new ArrayList<>();
-    String[] sortNames = {"默认顺序", "按距离", "按返利", "按名额", "未开抢优先"};
+    String[] sortNames = {"默认顺序", "按距离", "按返利", "按名额", "未开抢优先", "返现比例 ↓", "固定返金额差 ↑"};
     SharedPreferences p;
     final Handler main = new Handler(Looper.getMainLooper());
     final ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -121,9 +121,9 @@ public class HomeActivity extends Activity {
         boolean empty=adapter.getCount()==0;
         tvSort.setText(adapter.kind == 3 && adapter.sortNet ? "净花升序 ▾" : sortNames[sortMode()] + " ▾");
         tvEmpty.setText(adapter.platformFilter > 1 && adapter.kind == 3 ? "双返仅支持美团，请切换平台" :
-            adapter.noReviewOnly || adapter.hideSoldOut || adapter.maxMeters > 0 || adapter.platformFilter > 0 ? "没有符合条件的结果，试试放宽筛选" :
+            adapter.stockOnly || adapter.noReviewOnly || adapter.hideSoldOut || adapter.maxMeters > 0 || adapter.platformFilter > 0 ? "没有符合条件的结果，试试放宽筛选" :
             adapter.favoritesOnly ? "当前结果中没有收藏门店，点 ☆ 可收藏" :
-            adapter.kind == 3 && (adapter.profitOnly || adapter.stockOnly) ? "没有符合条件的组合，试试取消筛选" :
+            adapter.kind == 3 && adapter.profitOnly ? "没有符合条件的组合，试试取消筛选" :
             !adapter.query.isEmpty()?"未找到符合条件的店铺，试试清空搜索":
             adapter.kind==3?"当前列表暂无同时提供两种返现的美团门店\n点击右上角刷新，或稍后再试":"暂无符合条件的活动");
         tvEmpty.setVisibility(empty?View.VISIBLE:View.GONE);
@@ -131,6 +131,7 @@ public class HomeActivity extends Activity {
     }
     void applySort() {
         int m = sortMode();
+        adapter.offerSort = m;
         List<CardAdapter.Card> ordered = new ArrayList<>(lastCards);
         if (m == 1) {
             ordered.sort((a, b) -> Float.compare(a.meters, b.meters));
@@ -169,15 +170,15 @@ public class HomeActivity extends Activity {
         TextView savedSearch = filterButton("常用搜索 ▾");
         savedSearch.setOnClickListener(v -> showSavedSearches());
         addFilter("只看免评价", enabled -> adapter.noReviewOnly = enabled);
+        TextView stock = addFilter("只看可抢", enabled -> adapter.stockOnly = enabled);
         addFilter("隐藏已抢光", enabled -> adapter.hideSoldOut = enabled);
         addChoice(new String[]{"全部平台", "美团", "淘宝闪购", "京东"}, index -> adapter.platformFilter = index);
         int[] ranges = {0, 1000, 3000, 5000};
         addChoice(new String[]{"距离不限", "1 km 内", "3 km 内", "5 km 内"}, index -> adapter.maxMeters = ranges[index]);
         addFilter("只看收藏", enabled -> adapter.favoritesOnly = enabled);
         TextView profit = addFilter("只看预计净赚", enabled -> adapter.profitOnly = enabled);
-        TextView stock = addFilter("双方有货", enabled -> adapter.stockOnly = enabled);
         TextView net = addFilter("净花 ↑", enabled -> adapter.sortNet = enabled);
-        View[] pairFilters = {profit, stock, net};
+        View[] pairFilters = {profit, net};
         for (View filter : pairFilters) filter.setVisibility(View.GONE);
         tvSort = findViewById(R.id.tvSort);
         tvSort.setText(sortNames[sortMode()] + " ▾");
@@ -201,6 +202,7 @@ public class HomeActivity extends Activity {
             final int k=i;
             findViewById(selectors[i]).setOnClickListener(v->{
                 if(adapter.kind==k){lv.smoothScrollToPosition(0);return;} adapter.kind=k;
+                stock.setText(k == 3 ? "双方有货" : "只看可抢");
                 for (View filter : pairFilters) filter.setVisibility(k == 3 ? View.VISIBLE : View.GONE);
                 adapter.applyFilter();
                 lv.setSelection(0);motion.reveal();

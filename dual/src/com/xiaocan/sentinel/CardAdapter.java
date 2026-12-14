@@ -166,6 +166,18 @@ public class CardAdapter extends BaseAdapter {
         applyFilter();
     }
 
+    int offerSort;
+
+    // Smaller scores sort first. Unknown thresholds and invalid rates stay last.
+    static double offerScore(Card card, int mode) {
+        if (mode == 5 && card.percent)
+            return card.bp > 0 && card.bp <= 10000 ? -card.bp / 10000.0 : Double.POSITIVE_INFINITY;
+        if (card.percent || card.threshold <= 0 || card.rebateVal < 0)
+            return Double.POSITIVE_INFINITY;
+        return mode == 5 ? -(double) card.rebateVal / card.threshold
+                : (double) card.threshold - card.rebateVal;
+    }
+
     void applyFilter() {
         shown.clear();
         visible.clear();
@@ -173,6 +185,7 @@ public class CardAdapter extends BaseAdapter {
         for (Card card : all) {
             if (!matchesPlatform(card.platform) || !withinRange(card.meters)) continue;
             if (noReviewOnly && !card.noReview) continue;
+            if (stockOnly && !StorePairs.Group.available(card)) continue;
             if (hideSoldOut && card.soldOut()) continue;
             if (favoritesOnly && !favorites.contains(storeKey(card))) continue;
             if (!query.isEmpty() && !matchesSearch(card.name, null)) continue;
@@ -187,13 +200,16 @@ public class CardAdapter extends BaseAdapter {
                 float meters = group.first().meters;
                 if (!Float.isFinite(meters)) meters = group.rates.get(0).meters;
                 if (!withinRange(meters)) continue;
-                if (group.select(stockOnly, profitOnly, hideSoldOut, noReviewOnly)) visible.add(group);
+                if (group.select(stockOnly, profitOnly, hideSoldOut, noReviewOnly, offerSort)) visible.add(group);
             }
         }
         counts[3] = visible.size();
         if (kind == 3) {
             if (sortNet) visible.sort(java.util.Comparator.comparingLong(group -> group.bestNet));
+            else if (offerSort >= 5) visible.sort(java.util.Comparator.comparingDouble(group -> group.bestScore));
             for (StorePairs.Group group : visible) shown.add(group.first());
+        } else if (offerSort >= 5) {
+            shown.sort(java.util.Comparator.comparingDouble(card -> offerScore(card, offerSort)));
         }
         notifyDataSetChanged();
         onFiltered.run();
