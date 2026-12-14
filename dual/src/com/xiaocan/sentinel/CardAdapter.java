@@ -141,8 +141,28 @@ public class CardAdapter extends BaseAdapter {
         applyFilter();
     }
 
+    final List<String> include = new ArrayList<>(), exclude = new ArrayList<>();
+
+    boolean matchesSearch(String name, StorePairs.Group group) {
+        String normalized = group == null ? norm(name) : "";
+        for (String word : exclude)
+            if (group == null ? normalized.contains(word) : group.matches(word)) return false;
+        for (String word : include)
+            if (group == null ? normalized.contains(word) : group.matches(word)) return true;
+        return include.isEmpty();
+    }
+
     public void setQuery(String q) {
-        query = norm(q);
+        include.clear();
+        exclude.clear();
+        query = q == null ? "" : q.trim();
+        for (String part : query.split("[,，、|｜]")) {
+            String token = part.trim();
+            boolean negative = token.startsWith("!") || token.startsWith("！");
+            String word = norm(negative ? token.substring(1) : token);
+            if (!word.isEmpty()) (negative ? exclude : include).add(word);
+        }
+        if (include.isEmpty() && exclude.isEmpty()) query = "";
         applyFilter();
     }
 
@@ -155,7 +175,7 @@ public class CardAdapter extends BaseAdapter {
             if (noReviewOnly && !card.noReview) continue;
             if (hideSoldOut && card.soldOut()) continue;
             if (favoritesOnly && !favorites.contains(storeKey(card))) continue;
-            if (!query.isEmpty() && !norm(card.name).contains(query)) continue;
+            if (!query.isEmpty() && !matchesSearch(card.name, null)) continue;
             int type = card.percent ? 2 : 1;
             counts[0]++;
             counts[type]++;
@@ -163,7 +183,7 @@ public class CardAdapter extends BaseAdapter {
         }
         if (matchesPlatform(1)) {
             for (StorePairs.Group group : groups) {
-                if (!group.matches(query) || (favoritesOnly && !favorite(group))) continue;
+                if (!matchesSearch(null, group) || (favoritesOnly && !favorite(group))) continue;
                 float meters = group.first().meters;
                 if (!Float.isFinite(meters)) meters = group.rates.get(0).meters;
                 if (!withinRange(meters)) continue;

@@ -54,13 +54,18 @@ public class HomeActivity extends Activity {
     volatile boolean fetching = false;
     int sortMode() { try { return Integer.parseInt(p.getString("sort_mode", "0")); } catch (Exception e) { return 0; } }
 
-    TextView addFilter(String label, java.util.function.Consumer<Boolean> change) {
+    TextView filterButton(String label) {
         LinearLayout bar = findViewById(R.id.filterBar);
         TextView button = StorePairs.text(bar, label, 13, 0xff075b99, 0, true);
         button.setGravity(android.view.Gravity.CENTER);
         button.setPadding(dp(9), 0, dp(9), 0);
         button.setMinHeight(dp(44));
         button.setBackgroundResource(R.drawable.bg_search);
+        return button;
+    }
+
+    TextView addFilter(String label, java.util.function.Consumer<Boolean> change) {
+        TextView button = filterButton(label);
         button.setOnClickListener(v -> {
             boolean enabled = !button.isSelected();
             button.setSelected(enabled);
@@ -161,6 +166,8 @@ public class HomeActivity extends Activity {
             updateRecentSearches();
         });
         adapter = new CardAdapter(this, this::showResult);
+        TextView savedSearch = filterButton("常用搜索 ▾");
+        savedSearch.setOnClickListener(v -> showSavedSearches());
         addFilter("只看免评价", enabled -> adapter.noReviewOnly = enabled);
         addFilter("隐藏已抢光", enabled -> adapter.hideSoldOut = enabled);
         addChoice(new String[]{"全部平台", "美团", "淘宝闪购", "京东"}, index -> adapter.platformFilter = index);
@@ -256,10 +263,55 @@ public class HomeActivity extends Activity {
         }
     }
 
+    void showSavedSearches() {
+        List<String> saved = searchValues("saved_searches");
+        String current = adapter.query;
+        List<String> options = new ArrayList<>();
+        if (!current.isEmpty() && !saved.contains(current)) options.add("＋ 保存当前搜索");
+        int offset = options.size();
+        options.addAll(saved);
+        android.app.AlertDialog.Builder dialog = new android.app.AlertDialog.Builder(this)
+                .setTitle("常用搜索 · 例：咖啡，奶茶，!机场")
+                .setNegativeButton("关闭", null);
+        if (options.isEmpty()) {
+            dialog.setMessage("先在首页输入店名，再来这里保存。逗号分隔多个店名，词前加 ! 排除。");
+        } else {
+            dialog.setItems(options.toArray(new String[0]), (dlg, index) -> {
+                if (index < offset) {
+                    saved.add(0, current);
+                    saveShortcuts(saved);
+                    showSavedSearches();
+                } else {
+                    String value = saved.get(index - offset);
+                    etSearch.setText(value);
+                    etSearch.setSelection(value.length());
+                    etSearch.clearFocus();
+                    lv.setSelection(0);
+                }
+            });
+        }
+        if (!saved.isEmpty()) dialog.setNeutralButton("移除常用", (dlg, which) ->
+                new android.app.AlertDialog.Builder(this).setTitle("选择要移除的搜索")
+                        .setItems(saved.toArray(new String[0]), (list, index) -> {
+                            saved.remove(index);
+                            saveShortcuts(saved);
+                            showSavedSearches();
+                        }).setNegativeButton("取消", null).show());
+        dialog.show();
+    }
+
+    void saveShortcuts(List<String> saved) {
+        p.edit().putString("saved_searches", new JSONArray(saved).toString()).apply();
+    }
+
     List<String> recentSearchValues() {
+        return searchValues("recent_searches");
+    }
+
+    List<String> searchValues(String key) {
         LinkedHashSet<String> searches = new LinkedHashSet<>();
         try {
-            JSONArray saved = new JSONArray(p.getString("recent_searches", "[]"));
+            JSONArray saved = new JSONArray(p.getString(key, "[]"));
             for (int i = 0; i < saved.length(); i++) {
                 String value = saved.optString(i, "").trim();
                 if (!value.isEmpty()) searches.add(value);
