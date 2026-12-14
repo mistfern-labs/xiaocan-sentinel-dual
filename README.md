@@ -16,8 +16,8 @@ Android 8.0 及以上的非官方活动查询工具。基于 [xiaocan-sentinel v
 
 1. 准备 Windows、PowerShell 7、Python 3.9+、JDK 21、Android SDK Platform 34 和 Build Tools 35.0.0，设置 JAVA_HOME 与 ANDROID_HOME。
 2. 在仓库根目录创建 dualbuild/deps，放入 okhttp 4.12.0、okio-jvm 3.6.0、kotlin-stdlib 1.9.22 和 annotations 13.0 的 JAR。
-3. 在仓库根目录执行 `pwsh -File ./dual/build.ps1`。生成的 Sentinel-Dual.apk 使用本地生成的测试签名。签名文件请自行保管。
+3. 在仓库根目录执行 `pwsh -File ./dual/build.ps1`。如果 GitHub API 暂时不可用，可将固定版本的 `WmmtHttp.java` 保存到本机后，将文件路径作为脚本参数传入。脚本会核对文件 SHA-256。生成的 Sentinel-Dual.apk 使用本地生成的测试签名。签名文件请自行保管。
 
 构建时 prepare.py 从 [lyrric/xiaochan](https://github.com/lyrric/xiaochan) 获取固定版本的客户端源文件，核对 SHA-256 后生成适配代码。需要联网，接口变化可能导致查询失败。第三方源码与依赖受各自授权条款约束，仓库 MIT 许可不覆盖这些外部内容。请遵守平台使用规则。
 
-公开源码基于 1.10.3，移除了地区专用回退、实地测试样例及个人构建环境，关闭了 Android 自动备份。
+当前公开源码版本为 1.10.4。发布源码移除了地区专用回退、实地测试样例及个人构建环境，关闭了 Android 自动备份。

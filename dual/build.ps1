@@ -1,3 +1,4 @@
+$WmSourcePath = $args[0]
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $bt="$env:ANDROID_HOME\build-tools\35.0.0"
@@ -6,7 +7,11 @@ $j="$env:JAVA_HOME\bin"
 $o="..\dualbuild"
 New-Item -ItemType Directory -Force "$o\gen","$o\classes"|Out-Null
 function Run-Tool($exe){ & $exe @args; if($LASTEXITCODE){throw "$exe failed"} }
-Run-Tool python -X utf8 prepare.py
+if ($WmSourcePath) {
+    Run-Tool python -X utf8 prepare.py $WmSourcePath
+} else {
+    Run-Tool python -X utf8 prepare.py
+}
 Run-Tool "$bt\aapt2.exe" compile --dir res -o "$o\res.zip"
 Run-Tool "$bt\aapt2.exe" link -o "$o\base.apk" -I $jar --manifest AndroidManifest.xml -R "$o\res.zip" --java "$o\gen" --auto-add-overlay --min-sdk-version 26 --target-sdk-version 34
 $deps=@(Get-ChildItem "$o\deps\*.jar"|ForEach-Object FullName)

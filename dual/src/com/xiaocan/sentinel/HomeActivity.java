@@ -13,6 +13,8 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -28,6 +30,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -40,6 +43,8 @@ public class HomeActivity extends Activity {
     ListView lv;
     TextView tvLoc, tvStatus, tvEmpty, tvSort;
     EditText etSearch;
+    LinearLayout recentSearchItems;
+    HorizontalScrollView recentSearches;
     CardAdapter adapter;
     List<CardAdapter.Card> lastCards = new ArrayList<>();
     String[] sortNames = {"默认顺序", "按距离", "按返利", "按名额", "未开抢优先"};
@@ -103,16 +108,20 @@ public class HomeActivity extends Activity {
         etSearch.setOnFocusChangeListener((v,focus)->{
             View bar=(View)v.getParent();
             bar.animate().scaleX(focus?1.018f:1f).scaleY(focus?1.04f:1f).translationZ(focus?5:0).setDuration(180).start();
+            updateRecentSearches();
         });
         tvSort = findViewById(R.id.tvSort);
         tvSort.setText(sortNames[sortMode()] + " ▾");
-        tvSort.setOnClickListener(v -> {
-            int m = (sortMode() + 1) % sortNames.length;
-            p.edit().putString("sort_mode", String.valueOf(m)).apply();
-            tvSort.setText(sortNames[m] + " ▾");
-            applySort();
-            Toast.makeText(this, "已按" + sortNames[m], Toast.LENGTH_SHORT).show();
-        });
+        tvSort.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("选择排序方式")
+                .setSingleChoiceItems(sortNames, sortMode(), (dialog, which) -> {
+                    p.edit().putString("sort_mode", String.valueOf(which)).apply();
+                    tvSort.setText(sortNames[which] + " ▾");
+                    applySort();
+                    dialog.dismiss();
+                })
+                .setNegativeButton("取消", null)
+                .show());
         adapter = new CardAdapter(this);
         lv.setAdapter(adapter);
         int[] selectors={R.id.allTypes,R.id.fixedOnly,R.id.percentOnly,R.id.pairsOnly};
@@ -139,12 +148,27 @@ public class HomeActivity extends Activity {
             etSearch.setText("");
             adapter.setQuery("");showResult();
         });
+        recentSearchItems = findViewById(R.id.recentSearchItems);
+        recentSearches = findViewById(R.id.recentSearches);
+        etSearch.setOnEditorActionListener((view, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                    || (event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == android.view.KeyEvent.ACTION_UP)) {
+                saveRecentSearch(etSearch.getText().toString());
+                etSearch.clearFocus();
+                ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                        .hideSoftInputFromWindow(etSearch.getWindowToken(), 0);
+                return true;
+            }
+            return false;
+        });
         etSearch.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             public void onTextChanged(CharSequence s, int a, int b, int c) { }
             public void afterTextChanged(Editable s) {
                 adapter.setQuery(s.toString());showResult();
                 findViewById(R.id.btnClear).setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
+                updateRecentSearches();
             }
         });
 
@@ -165,6 +189,80 @@ public class HomeActivity extends Activity {
         }
     }
 
+    List<String> recentSearchValues() {
+        LinkedHashSet<String> searches = new LinkedHashSet<>();
+        try {
+            JSONArray saved = new JSONArray(p.getString("recent_searches", "[]"));
+            for (int i = 0; i < saved.length(); i++) {
+                String value = saved.optString(i, "").trim();
+                if (!value.isEmpty()) searches.add(value);
+            }
+        } catch (Exception ignored) { }
+        return new ArrayList<>(searches);
+    }
+
+    void saveRecentSearch(String query) {
+        String value = query == null ? "" : query.trim();
+        if (value.isEmpty()) return;
+        List<String> searches = recentSearchValues();
+        searches.remove(value);
+        searches.add(0, value);
+        if (searches.size() > 6) searches = new ArrayList<>(searches.subList(0, 6));
+        p.edit().putString("recent_searches", new JSONArray(searches).toString()).apply();
+        updateRecentSearches();
+    }
+
+    void updateRecentSearches() {
+        if (recentSearchItems == null || recentSearches == null || etSearch == null) return;
+        recentSearchItems.removeAllViews();
+        if (etSearch.hasFocus() || etSearch.length() > 0) {
+            recentSearches.setVisibility(View.GONE);
+            return;
+        }
+        List<String> searches = recentSearchValues();
+        recentSearches.setVisibility(searches.isEmpty() ? View.GONE : View.VISIBLE);
+        TextView label = new TextView(this);
+        label.setText("最近搜索");
+        label.setTextColor(0xff637e97);
+        label.setTextSize(11);
+        label.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        label.setPadding(0, 0, dp(8), 0);
+        recentSearchItems.addView(label);
+        for (String search : searches) {
+            TextView chip = new TextView(this);
+            chip.setText(search);
+            chip.setTextColor(0xff446482);
+            chip.setTextSize(12);
+            chip.setSingleLine(true);
+            chip.setBackgroundResource(R.drawable.bg_search);
+            chip.setPadding(dp(10), dp(5), dp(10), dp(5));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            params.rightMargin = dp(6);
+            recentSearchItems.addView(chip, params);
+            chip.setOnClickListener(v -> {
+                etSearch.setText(search);
+                etSearch.setSelection(etSearch.length());
+                saveRecentSearch(search);
+            });
+        }
+        TextView clear = new TextView(this);
+        clear.setText("清除");
+        clear.setTextColor(0xff637e97);
+        clear.setTextSize(11);
+        clear.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        clear.setPadding(dp(4), dp(5), dp(2), dp(5));
+        recentSearchItems.addView(clear);
+        clear.setOnClickListener(v -> {
+            p.edit().remove("recent_searches").apply();
+            updateRecentSearches();
+        });
+    }
+
+    int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -178,6 +276,7 @@ public class HomeActivity extends Activity {
         tvStatus.setBackgroundResource(running ? R.drawable.bg_chip_green : R.drawable.bg_search);
         tvStatus.setTextColor(running ? 0xFF1684CC : 0xFF9A9A9A);
         tvSort.setText(sortNames[sortMode()] + " ▾");
+        updateRecentSearches();
         if (!fetching && lastCards.isEmpty()) locateAndFetch();
     }
 

@@ -125,6 +125,7 @@
                 android:background="@null"
                 android:hint="搜索店铺名过滤活动"
                 android:inputType="text"
+                android:imeOptions="actionSearch"
                 android:maxLines="1"
                 android:textColor="#333333"
                 android:textColorHint="#637E97"
@@ -147,6 +148,24 @@
         <TextView android:id="@+id/fixedOnly" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:layout_margin="3dp" android:gravity="center" android:textStyle="bold" android:textSize="13sp"/>
         <TextView android:id="@+id/percentOnly" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:layout_margin="3dp" android:gravity="center" android:textStyle="bold" android:textSize="13sp"/>
     </LinearLayout>
+    <HorizontalScrollView
+        android:id="@+id/recentSearches"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/recentSearchItems"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="15dp"
+            android:paddingRight="15dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp" />
+    </HorizontalScrollView>
     <TextView android:id="@+id/pairsOnly" android:layout_width="match_parent" android:layout_height="42dp"
         android:layout_marginLeft="15dp" android:layout_marginRight="15dp" android:layout_marginTop="4dp"
         android:gravity="center" android:textStyle="bold" android:textSize="14sp" android:clickable="true" android:focusable="true" />
