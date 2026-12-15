@@ -36,8 +36,8 @@ final class WmFeed {
  static String val(JSONObject o,String k){return o.isNull(k)?"":o.optString(k,"").trim();}
  static void add(JSONObject o,JSONObject sku,Set<Long> ids,JSONArray out)throws Exception{
   int bp=WmRule.ratio(val(sku,"takeawayPlatform"),val(sku,"meituanRatio"));
-  String name=val(o,"shopName"),uid=val(o,"id"),icon=val(o,"logoAddress");
-  if(bp==0||name.isEmpty())return;
+  String name=o.opt("shopName") instanceof String ? o.optString("shopName") : "",uid=val(o,"id"),icon=val(o,"logoAddress");
+  if(bp==0||name.trim().isEmpty())return;
   int quota = MonitorData.explicitQuota(sku);
   JSONArray plans = o.optJSONArray("overbearfoodList");
   if (quota < 0 && plans != null && plans.length() == 1) quota = MonitorData.explicitQuota(o);

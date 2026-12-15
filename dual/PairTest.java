@@ -78,6 +78,8 @@ public class PairTest {
         assert PollService.pairChannel(1105).equals(PollService.CH_RESTOCK_PRIORITY);
         assert PollService.pairChannel(1102).equals(PollService.CH_ALERT);
         Card other = MatchCheck.card("示例南店", 1, false, "different");
+        assert PairAlerts.focus(Arrays.asList(other, high), key).size() == 2;
+        other.name += " ";
         assert PairAlerts.focus(Arrays.asList(other, high), key).isEmpty();
         JSONObject shop = new JSONObject().put("shopName", "示例南店");
         JSONObject sku = new JSONObject().put("takeawayPlatform", "meituan").put("meituanRatio", "3000");

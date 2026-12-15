@@ -916,7 +916,7 @@ public class PollService extends Service {
             if (store == null || store.optInt("store_platform", item.optInt("store_platform")) != 1) continue;
             CardAdapter.Card card = new CardAdapter.Card();
             card.platform = 1;
-            card.name = store.optString("name", "未知店铺");
+            card.name = store.opt("name") instanceof String ? store.optString("name") : "未知店铺";
             card.percent = item.optBoolean("rate_card");
             if (card.percent && !item.optBoolean("waimai")) continue;
             card.notStarted = isNotStarted(item);
@@ -925,7 +925,7 @@ public class PollService extends Service {
             cards.add(card);
         }
         String day = new SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(new Date());
-        String region = day + ":" + Rates.stableId(scope);
+        String region = "exact-v1:" + day + ":" + Rates.stableId(scope);
         String field = filePrefix + "pair_snapshot";
         if (prefs.contains("pair_epoch")) region += ":" + prefs.getLong("pair_epoch", 0);
         PairAlerts changes = new PairAlerts(prefs.getString(field, ""), region);
@@ -944,7 +944,7 @@ public class PollService extends Service {
     }
 
     static String pairRoute(String scope, String key, int id) {
-        return "pair." + MonitorData.key(scope) + "." + key + "." + id;
+        return "pair." + MonitorData.key(scope) + "." + MonitorData.key(key) + "." + id;
     }
 
     void notifyPair(int id, String event, PairAlerts.Target target, String scope) {

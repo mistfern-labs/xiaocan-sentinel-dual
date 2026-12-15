@@ -547,7 +547,7 @@ public class HomeActivity extends Activity {
 
             CardAdapter.Card c = new CardAdapter.Card();
             c.key = it.optLong("promotion_id", it.optLong("same_group_id", i));
-            c.name = st.optString("name", "未知店铺");
+            c.name = st.opt("name") instanceof String ? st.optString("name") : "未知店铺";
             c.icon = st.optString("icon", "");
             if (c.icon.isEmpty()) c.icon = it.optString("icon", "");
             c.platform = st.optInt("store_platform", it.optInt("store_platform", 0));
@@ -582,7 +582,6 @@ public class HomeActivity extends Activity {
                     : (it.optString("start_time_hour", "00:00")) + "-" + (it.optString("end_time_hour", "23:59")) + " 可抢";
             if(c.percent)c.timeText=it.optString("rate_note","以平台为准");
             c.quota = MonitorData.quota(it);
-            c.quotaPct = Math.max(0,Math.min(100, c.quota * 8));
             c.isNew = fresh.contains(it.optLong("promotion_id", 0));
             cards.add(c);
         }

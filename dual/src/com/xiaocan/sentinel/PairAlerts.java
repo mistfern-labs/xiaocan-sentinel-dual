@@ -32,9 +32,7 @@ final class PairAlerts {
     }
 
     static String key(StorePairs.Group group) {
-        Card first = group.first();
-        return String.valueOf(Rates.stableId(StorePairs.name(first.name) + "|"
-                + first.poi + "|" + first.localId + "|" + group.rates.get(0).poi));
+        return "shop:" + group.first().name;
     }
 
     static int indexOf(List<StorePairs.Group> groups, String target) {

@@ -27,7 +27,6 @@ final class StorePairs {
     }
     static class Group {
         final List<Card> fixed=new ArrayList<>(),rates=new ArrayList<>();
-        boolean byId, differentIds;
         long bestNet;
         boolean requireStock, requireProfit, hideSoldOut, noReviewOnly;
 
@@ -106,40 +105,23 @@ final class StorePairs {
         }
     }
     static List<Group> find(List<Card> cards) {
-        Map<String,Group> exact=new LinkedHashMap<>(),names=new LinkedHashMap<>();
-        for(Card c:cards){
-            if(c.platform!=1)continue;
-            if(!c.poi.isEmpty()){
-                Group g=exact.computeIfAbsent(c.poi,k->new Group());
-                (c.percent?g.rates:g.fixed).add(c);
-            }
-            String n=name(c.name);
-            if(n.length()<2||n.equals("未知店铺")||n.contains("…")||n.endsWith("..."))continue;
-            Group g=names.computeIfAbsent(n,k->new Group());
-            (c.percent?g.rates:g.fixed).add(c);
+        Map<String, Group> names = new LinkedHashMap<>();
+        for (Card c : cards) {
+            if (c.platform != 1 || c.name == null) continue;
+            String label = c.name.trim();
+            if (label.isEmpty() || label.equals("未知店铺") || label.equals("null")
+                    || label.endsWith("…") || label.endsWith("...")) continue;
+            // Only validate with the trimmed label. Compare the original text verbatim.
+            Group group = names.computeIfAbsent(c.name, ignored -> new Group());
+            (c.percent ? group.rates : group.fixed).add(c);
         }
-        Set<Card> used=new HashSet<>();
-        List<Group> result=new ArrayList<>();
-        for(Group g:exact.values()){
-            if(g.rates.isEmpty()||g.fixed.isEmpty())continue;
-            g.byId=true;result.add(g);used.addAll(g.fixed);used.addAll(g.rates);
+        List<Group> result = new ArrayList<>();
+        for (Group group : names.values()) {
+            if (!group.fixed.isEmpty() && !group.rates.isEmpty()) result.add(group);
         }
-        for(Group g:names.values()){
-            if(g.rates.isEmpty()||g.fixed.isEmpty()||!Collections.disjoint(g.fixed,used)||!Collections.disjoint(g.rates,used))continue;
-            Set<String> fixedIds=new HashSet<>(),rateIds=new HashSet<>(),locals=new HashSet<>();
-            for(Card c:g.fixed){if(!c.poi.isEmpty())fixedIds.add(c.poi);if(!c.localId.isEmpty())locals.add(c.localId);}
-            for(Card c:g.rates)if(!c.poi.isEmpty())rateIds.add(c.poi);
-            if(fixedIds.size()>1||rateIds.size()>1||locals.size()>1)continue;
-            // The two feeds can use different opaque IDs for the same Meituan branch.
-            // Preserve the entire branch name and require uniqueness within each feed.
-            g.differentIds=!fixedIds.isEmpty()&&!rateIds.isEmpty()&&!fixedIds.equals(rateIds);
-            result.add(g);
-        }
-        Map<Card,Integer> order=new HashMap<>();
-        for(int i=0;i<cards.size();i++)order.put(cards.get(i),i);
-        result.sort(Comparator.comparingInt(g->Math.min(order.get(g.first()),order.get(g.rates.get(0)))));
         return result;
     }
+
     static int dp(Context ctx,int x){return Math.round(ctx.getResources().getDisplayMetrics().density*x);}
     static TextView text(LinearLayout root,String value,int size,int color,int top,boolean bold){
         Context ctx=root.getContext();
@@ -165,7 +147,7 @@ final class StorePairs {
         ImageLoader.get(ctx).load(pic,logo);
         LinearLayout title=column(head,1);title.setPadding(dp(ctx,11),0,0,0);
         text(title,first.name,16,0xff123456,0,true);
-        text(title,"美团  "+(first.distText==null?"":first.distText)+"  ·  "+(g.rates.get(0).wm?"跨平台同名，请核对分店":g.byId?"编号一致":g.differentIds?"编号不同，请核对分店":"请核对分店"),11,0xff50718c,4,false);
+        text(title,"美团  "+(first.distText==null?"":first.distText)+"  ·  "+"店名完全一致",11,0xff50718c,4,false);
         TextView calc=text(head,"计算",14,0xffffffff,0,true);
         calc.setBackgroundResource(R.drawable.bg_rate);
         calc.setGravity(17);calc.setMinWidth(dp(ctx,58));calc.setMinHeight(dp(ctx,44));

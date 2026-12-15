@@ -167,20 +167,10 @@
             android:layout_marginTop="6dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
-            <ProgressBar
-                android:id="@+id/pbQuota"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="0dp"
-                android:layout_height="6dp"
-                android:layout_marginLeft="0dp"
-                android:layout_weight="1"
-                android:progressDrawable="@drawable/quota_bar" />
-
             <TextView
                 android:id="@+id/tvQuota"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>

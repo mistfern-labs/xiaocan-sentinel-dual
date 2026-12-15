@@ -11,7 +11,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.ImageView;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import org.json.JSONObject;
@@ -37,7 +36,7 @@ public class CardAdapter extends BaseAdapter {
         int acts;
         String rebateText, timeText, extraText;
         boolean noReview, notStarted;
-        int quota, quotaPct, rebateVal;
+        int quota, rebateVal;
     }
 
     final Context ctx;
@@ -225,7 +224,6 @@ public class CardAdapter extends BaseAdapter {
         LinearLayout actions;
         ImageView ivIcon;
         TextView tvNew, tvName, tvDist, tvPlatform, tvCount, tvRebate, tvNoReview, tvExtra, tvTime, tvQuota;
-        ProgressBar pbQuota;
     }
 
     @Override
@@ -250,7 +248,6 @@ public class CardAdapter extends BaseAdapter {
             h.tvNoReview = v.findViewById(R.id.tvNoReview);
             h.tvExtra = v.findViewById(R.id.tvExtra);
             h.tvTime = v.findViewById(R.id.tvTime);
-            h.pbQuota = v.findViewById(R.id.pbQuota);
             h.tvQuota = v.findViewById(R.id.tvQuota);
             h.ivIcon.setClipToOutline(true);
             h.actions = new LinearLayout(ctx);
@@ -288,8 +285,6 @@ public class CardAdapter extends BaseAdapter {
         }
         h.tvTime.setText(card.timeText);
 
-        h.pbQuota.setVisibility(card.quota < 0 ? View.GONE : View.VISIBLE);
-        h.pbQuota.setProgress(card.notStarted ? 0 : card.quotaPct);
         h.tvQuota.setText(card.notStarted ? "未开抢" : MonitorData.quotaLabel(card.quota));
         h.tvQuota.setTextColor(card.notStarted ? 0xFF1478BE : (card.quota > 0 ? (card.quota <= 3 ? 0xFFFF3B30 : 0xFF0871C4) : 0xFFBBBBBB));
 
