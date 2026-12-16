@@ -660,7 +660,7 @@ public class SettingsActivity extends Activity {
         TextView hint = new TextView(this);
         hint.setTextSize(11);
         hint.setTextColor(0xFF56738B);
-        hint.setText("巡检间隔自带随机抖动, 更像真人浏览 (上限 60 分钟)");
+        hint.setText("本机监控断网后自动补查，按上次成功结果对比。离线期间已结束的变化无法追溯。");
         hint.setPadding(0, (int) (6 * getResources().getDisplayMetrics().density), 0, 0);
         box.addView(hint);
 

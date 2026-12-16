@@ -171,12 +171,43 @@ public class PollService extends Service {
                 .getBoolean(PREF_RUNNING, false)) {
             scheduleNext(1500);
         }
+        running=false;
+        closeObserver();
         pool.shutdownNow();
         super.onDestroy();
     }
 
+    private volatile LocalReconnect observer;
+    // Accessed only on the serial polling executor.
+    boolean missedPoll;
+    boolean offline() {
+        LocalReconnect current=observer;
+        return current!=null && current.offline();
+    }
+    void networkReady() {
+        if (!running || !missedPoll || offline()) return;
+        missedPoll=false;
+        scheduleNext(1500);
+    }
+    void waitForNetwork() {
+        if (!running) return;
+        missedPoll=true;
+        lastStatus="已离线 · 联网后自动补查";
+        updateServiceNotification();
+        scheduleNext(minutesMs(3));
+    }
+    void closeObserver() {
+        LocalReconnect current=observer;
+        observer=null;
+        if(current!=null)current.close();
+    }
+
     void startPolling() {
         running = true;
+        observer=LocalReconnect.watch(this,()->{
+            try { pool.execute(this::networkReady); }
+            catch(java.util.concurrent.RejectedExecutionException stopped) { /* destroyed */ }
+        });
         getSharedPreferences(getPackageName(), MODE_PRIVATE).edit().putBoolean(PREF_RUNNING, true).apply();
         createChannels();
 
@@ -186,6 +217,7 @@ public class PollService extends Service {
 
     void stopPolling() {
         running = false;
+        closeObserver();
         cancelAlarm();
         getSharedPreferences(getPackageName(), MODE_PRIVATE).edit().putBoolean(PREF_RUNNING, false).apply();
     }
@@ -235,6 +267,11 @@ public class PollService extends Service {
             appendLog("静默时段, 跳过本次巡检");
             return;
         }
+        if (offline()) {
+            waitForNetwork();
+            return;
+        }
+        missedPoll=false;
         if (!p.contains("legacy_scope"))
             p.edit().putString("legacy_scope", p.getString("poll_scope", "gps")).apply();
         List<JSONObject> targets = MonitorData.selected(p);
@@ -283,6 +320,10 @@ public class PollService extends Service {
         } catch (XcApi.ApiException e) {
             handleFailure("HTTP " + e.code);
         } catch (Exception e) {
+            if (e instanceof java.io.IOException && offline()) {
+                waitForNetwork();
+                return;
+            }
             handleFailure(e.getClass().getSimpleName() + ": " + e.getMessage());
         }
         if (!running) return;
