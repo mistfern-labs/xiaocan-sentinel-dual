@@ -46,9 +46,10 @@
 
             <TextView
                 android:id="@+id/btnSettings"
+                android:background="@drawable/bg_search"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:padding="6dp"
+                android:paddingLeft="12dp" android:paddingRight="12dp" android:paddingTop="6dp" android:paddingBottom="6dp"
                 android:minHeight="42dp"
                 android:gravity="center"
                 android:text="设置"
@@ -65,12 +66,16 @@
 
             <TextView
                 android:id="@+id/tvLoc" android:gravity="center_vertical" android:minHeight="42dp" android:clickable="true" android:focusable="true" android:contentDescription="切换收餐地址"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_search"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="📍 定位中…"
+                android:text="⌖ 定位中…"
                 android:textColor="#0874BC"
                 android:textSize="12sp" />
 
@@ -190,11 +195,12 @@
             android:textSize="12sp" />
             <TextView
                 android:id="@+id/tvSort"
+                android:background="@drawable/bg_search"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:minHeight="42dp"
                 android:gravity="center"
-                android:padding="6dp"
+                android:paddingLeft="12dp" android:paddingRight="12dp" android:paddingTop="6dp" android:paddingBottom="6dp"
                 android:text="按距离 ▾"
                 android:textColor="#0874BC"
                 android:textSize="13sp"
