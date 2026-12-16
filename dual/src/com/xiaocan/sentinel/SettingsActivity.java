@@ -134,7 +134,7 @@ public class SettingsActivity extends Activity {
         top.addView(new View(this), StorePairs.dp(this, 52), 1);
         LinearLayout links = new LinearLayout(this);
         header.addView(links);
-        String[] names = {"状态", "提醒", "关键词", "时段", "动态", "云端"};
+        String[] names = {"状态", "提醒", "关键词", "时段", "动态", "接力"};
         int[] targets = {0, 2, 4, 7, 8, 9};
         for (int i = 0; i < names.length; i++) {
             View section = root.getChildAt(targets[i]);

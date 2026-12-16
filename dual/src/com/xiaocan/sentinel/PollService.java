@@ -272,6 +272,14 @@ public class PollService extends Service {
             return;
         }
         missedPoll=false;
+        if (DeviceRelay.role(this)==2) {
+            lastStatus=DeviceRelay.sync(this);
+            if (running) {
+                updateServiceNotification();
+                scheduleNext(minutesMs(Math.max(1,parseInt(p.getString("interval_min","3"),3))));
+            }
+            return;
+        }
         if (!p.contains("legacy_scope"))
             p.edit().putString("legacy_scope", p.getString("poll_scope", "gps")).apply();
         List<JSONObject> targets = MonitorData.selected(p);
@@ -326,6 +334,8 @@ public class PollService extends Service {
             }
             handleFailure(e.getClass().getSimpleName() + ": " + e.getMessage());
         }
+        if (!running) return;
+        if (DeviceRelay.role(this)==1) lastStatus+=" · "+DeviceRelay.sync(this);
         if (!running) return;
         failures.put(scope, consecutiveFails);
         lastStatus = locationTitle + " · " + lastStatus;
@@ -1037,6 +1047,7 @@ public class PollService extends Service {
 
     void publish(String tag, int id, Notification notification, String title, String text) {
         if (!running) return;
+        DeviceRelay.record(this,id,title,text);
         NotificationManager manager = getSystemService(NotificationManager.class);
         NotificationChannel channel = manager.getNotificationChannel(notification.getChannelId());
         if (!manager.areNotificationsEnabled() || (channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE)) return;

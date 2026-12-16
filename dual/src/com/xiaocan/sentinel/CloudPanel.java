@@ -11,8 +11,12 @@ final class CloudPanel {
     static LinearLayout create(SettingsActivity host) {
         SharedPreferences p=CloudSync.prefs(host);
         LinearLayout box=new LinearLayout(host);box.setOrientation(1);
+        RelayPanel.add(host,box);
         box.addView(host.secTitle("云端监视与本机通知"));
-        Switch toggle=new Switch(host);toggle.setText("云同步");toggle.setChecked(p.getBoolean("enabled",true));
+        Switch toggle=new Switch(host);toggle.setText("云同步");
+        boolean relayActive=DeviceRelay.role(host)!=0;
+        toggle.setChecked(p.getBoolean("enabled",true) && !relayActive);
+        toggle.setEnabled(!relayActive);
         box.addView(toggle);
         TextView status=StorePairs.text(box,"",13,0xff365e80,8,false);
         Runnable refresh=()->status.setText(!toggle.isChecked()?"已关闭":!p.contains("secret")?
@@ -30,6 +34,11 @@ final class CloudPanel {
             public void onViewDetachedFromWindow(android.view.View v){p.unregisterOnSharedPreferenceChangeListener(listener);}
         });
         toggle.setOnCheckedChangeListener((button,on)->{
+            if(on && DeviceRelay.role(host)!=0){
+                host.toast("请先关闭双机接力");
+                toggle.setChecked(false);
+                return;
+            }
             synchronized(CloudSync.class){
                 CloudSync.invalidate();
                 p.edit().putBoolean("enabled",on).remove("journal").remove("last").remove("ready")
@@ -49,7 +58,7 @@ final class CloudPanel {
         });
         StorePairs.text(box,"云端变化记录  ›",14,0xff075b99,16,true).setOnClickListener(v->
                 host.startActivity(new Intent(host,CloudRecords.class)));
-        StorePairs.text(box,"关闭或重新配置会清空本机云记录。双返沿用上架与补货开关，单源接管绑定地址该来源的上新和补货，保留本地开抢预告。",12,0xff506f88,12,false);
+        StorePairs.text(box,"云同步与双机接力不能同时使用。关闭或重新配置会清空本机云记录。双返沿用上架与补货开关，单源接管绑定地址该来源的上新和补货，保留本地开抢预告。",12,0xff506f88,12,false);
         return box;
     }
 
