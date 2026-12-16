@@ -131,7 +131,7 @@ export async function runSource(env, source, prefix, fetchExport = fetch) {
   let resp;
   try {
     resp = await fetchExport(exportUrl.href, {
-      method: "GET", redirect: "error", signal: AbortSignal.timeout(15_000),
+      method: "GET", redirect: "manual", signal: AbortSignal.timeout(15_000),
       headers: { Accept: "application/json", Authorization: `Bearer ${sourceToken}`, "Cache-Control": "no-cache" },
     });
   } catch { stop("EXPORT_UNREACHABLE"); }
@@ -162,7 +162,7 @@ export async function runSource(env, source, prefix, fetchExport = fetch) {
   let post;
   try {
     post = await env.INGEST_WORKER.fetch(new Request("https://sentinel.internal/v1/snapshots", {
-      method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000),
+      method: "POST", redirect: "manual", signal: AbortSignal.timeout(15_000),
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${ingestToken}` },
       body: bytes,
     }));

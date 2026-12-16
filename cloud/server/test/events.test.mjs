@@ -81,6 +81,7 @@ test("FCM carries only a wake hint, disabled by default",async()=>{
  await wake({FCM_ENABLED:"true",FCM_SERVICE_ACCOUNT:JSON.stringify({
   project_id:"sentinel-test",client_email:"test@example.org",
   private_key:privateKey.export({type:"pkcs8",format:"pem"})})},async(url,options)=>{
+   assert.equal(options.redirect,'manual');
    if(++calls===1)return Response.json({access_token:"test"});
    const {message}=JSON.parse(options.body);
    assert.deepEqual(message.data,{sync:"1"});assert.equal(message.notification,undefined);

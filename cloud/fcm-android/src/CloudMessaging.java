@@ -28,7 +28,13 @@ public final class CloudMessaging extends FirebaseMessagingService {
             });
     }
     @Override public void onMessageReceived(RemoteMessage message) {
-        if ("1".equals(message.getData().get("sync")) && CloudSync.enabled(CloudSync.prefs(this)))
-            CloudSync.enqueueWake(this);
+        if ("1".equals(message.getData().get("sync"))) requestCatchUp();
+    }
+    @Override public void onDeletedMessages() {
+        // FCM carries no events. Read all retained changes after the durable cursor.
+        requestCatchUp();
+    }
+    private void requestCatchUp() {
+        if (CloudSync.enabled(CloudSync.prefs(this))) CloudSync.enqueueWake(this);
     }
 }

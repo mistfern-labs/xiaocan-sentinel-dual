@@ -35,7 +35,7 @@ public class CloudJournalTest {
                 for(int i=0;i<pages.length();i++){
                     JSONObject data=pages.getJSONObject(i);
                     CloudJournal client=new CloudJournal(saved[0]);
-                    client.accept(data,"a",source,System.currentTimeMillis());
+                    client.accept(data,pages.getJSONObject(0).getString("area"),source,System.currentTimeMillis());
                     JSONArray events=data.getJSONArray("events");
                     for(int n=0;n<events.length();n++)
                         if(events.getJSONObject(n).getInt("live")==1)expected++;

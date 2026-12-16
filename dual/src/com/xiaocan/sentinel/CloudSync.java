@@ -29,10 +29,13 @@ final class CloudSync {
         if (wake.markIfBusy()) return;
         try {
             JobScheduler jobs=c.getSystemService(JobScheduler.class);
-            if(jobs.getPendingJob(JOB+1)==null) jobs.schedule(
+            if (jobs.getPendingJob(JOB+1)!=null) return;
+            if (jobs.schedule(
                 new JobInfo.Builder(JOB+1,new ComponentName(c,CloudJob.class))
-                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(0).build());
-        } catch(RuntimeException ignored) { /* foreground and periodic sync remain available */ }
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(0).build())
+                    == JobScheduler.RESULT_SUCCESS) return;
+        } catch(RuntimeException ignored) { /* fall through to the same serialized reader */ }
+        submit(c,null);
     }
 
     static void resume(Context c) {

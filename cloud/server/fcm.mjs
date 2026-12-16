@@ -16,13 +16,13 @@ export async function wake(env, send=fetch) {
   const der = Uint8Array.from(atob(private_key.replace(/-----[^-]+-----|\s/g,"")), c=>c.charCodeAt(0));
   const key = await crypto.subtle.importKey("pkcs8",der,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
   const signed = encode(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,bytes(body))));
-  const token = await send(oauth,{method:"POST",redirect:"error",signal:AbortSignal.timeout(8000),
+  const token = await send(oauth,{method:"POST",redirect:"manual",signal:AbortSignal.timeout(8000),
     body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion:body+"."+signed})});
   if (!token.ok) throw Error("FCM_AUTH");
   const {access_token} = await token.json();
   if (!access_token) throw Error("FCM_TOKEN");
   const response = await send("https://fcm.googleapis.com/v1/projects/"+project_id+"/messages:send",{
-    method:"POST",redirect:"error",signal:AbortSignal.timeout(8000),
+    method:"POST",redirect:"manual",signal:AbortSignal.timeout(8000),
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+access_token},
     body:JSON.stringify({message:{topic:"sentinel_sync",data:{sync:"1"},
       android:{priority:"NORMAL",ttl:"300s",collapse_key:"sentinel_sync"}}})
