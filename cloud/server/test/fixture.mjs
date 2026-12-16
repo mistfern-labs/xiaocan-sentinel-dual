@@ -21,10 +21,10 @@ export function setup(){
   catch(e){db.exec("ROLLBACK");throw e}
  }}};
  const now=Date.now()-1000;
- const send=(cards,i,source="xiaocan",area="a",expiresAt=now+60000)=>privateIngestFetch(
+ const send=(cards,i,source="xiaocan",area="a",expiresAt=now+60000,ctx)=>privateIngestFetch(
   new Request('https://example.org/v1/snapshots',{method:"POST",
    headers:{Authorization:"Bearer "+env.INGEST_TOKEN,"Content-Type":"application/json"},
-   body:JSON.stringify({area,source,observedAt:now+i,expiresAt,complete:true,cards})}),env);
+   body:JSON.stringify({area,source,observedAt:now+i,expiresAt,complete:true,cards})}),env,ctx);
  const page=async (after,source="xiaocan",area="a")=>{
   const r=await publicFetch(new Request('https://example.org/v1/events?area='+area+'&source='+source+
     (after==null?'':'&after='+after),{headers:{Authorization:"Bearer "+env.READ_TOKEN}}),env);

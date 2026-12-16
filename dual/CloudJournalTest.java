@@ -15,7 +15,45 @@ public class CloudJournalTest {
                 .put("expires",5000).put("name","test").put("item","test").put("kind","restock");
     }
     public static void main(String[] args) throws Exception {
+        CloudWake wake=new CloudWake();
+        assert !wake.markIfBusy();
+        assert wake.request();
+        for(int i=0;i<100;i++)assert !wake.request();
+        assert wake.finish();
+        assert !wake.finish();
+        assert wake.request() && wake.markIfBusy() && wake.finish() && !wake.finish();
         CloudJournal j=new CloudJournal("{}");
+        if (args.length>0 && "--replay".equals(args[0])) {
+            java.io.BufferedReader in=new java.io.BufferedReader(new java.io.InputStreamReader(System.in,"UTF-8"));
+            int scopes=0, expected=0;
+            int[] posts={0};
+            for(String line;(line=in.readLine())!=null;){
+                JSONArray pages=new JSONArray(line);
+                String[] saved={"{}"};
+                java.util.Set<Long> sent=new java.util.HashSet<>();
+                String source=pages.getJSONObject(0).getString("source");
+                for(int i=0;i<pages.length();i++){
+                    JSONObject data=pages.getJSONObject(i);
+                    CloudJournal client=new CloudJournal(saved[0]);
+                    client.accept(data,"a",source,System.currentTimeMillis());
+                    JSONArray events=data.getJSONArray("events");
+                    for(int n=0;n<events.length();n++)
+                        if(events.getJSONObject(n).getInt("live")==1)expected++;
+                    saved[0]=client.state.toString();
+                    for(int restart=0;restart<3;restart++){
+                        new CloudJournal(saved[0]).drain(System.currentTimeMillis(),v->saved[0]=v,e->{
+                            if(!sent.add(e.getLong("seq")))throw new AssertionError("duplicate");
+                            posts[0]++;
+                        });
+                    }
+                    if(posts[0]!=expected)throw new AssertionError("missed event");
+                }
+                scopes++;
+            }
+            if(scopes==0)throw new AssertionError("empty replay");
+            System.out.println("PASS scopes="+scopes+" posts="+posts[0]+" duplicates=0");
+            return;
+        }
         if (args.length>0 && "--stream".equals(args[0])) {
             java.io.BufferedReader input = new java.io.BufferedReader(new java.io.InputStreamReader(System.in,"UTF-8"));
             int[] submitted = {0};

@@ -88,3 +88,22 @@ test("FCM carries only a wake hint, disabled by default",async()=>{
  });
  assert.equal(calls,2);
 });
+
+test('one wake for concurrent single and pair restock despite repeated ingest',async()=>{
+ const {send,page,db,now}=setup();
+ let hints=0;
+ const ctx={waitUntil(){hints++;}};
+ const push=(active,t)=>send([item("x",active,"Cafe")],t,"xiaocan","a",now+60000,ctx);
+ await push(false,0);
+ await send([item("w",true,"Cafe")],1,"waimai");
+ const start=await page(null,"pair");
+ assert.equal(hints,0);
+ for(let i=0;i<10;i++)assert.equal((await push(true,2)).status,i===0?201:200);
+ await push(true,3);
+ assert.equal(hints,1);
+ const p=await page(start.cursor,"pair");
+ assert.equal(p.events.length,1);
+ assert.equal(p.events[0].kind,"restock");
+ assert.equal((await page(p.cursor,"pair")).events.length,0);
+ db.close();
+});

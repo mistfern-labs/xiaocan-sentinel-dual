@@ -11,7 +11,7 @@ final class CloudSync {
     static final int JOB = 8617;
     private static final ExecutorService worker=Executors.newSingleThreadExecutor();
     private static long epoch;
-    private static final java.util.Set<Long> queued = new java.util.HashSet<>();
+    private static CloudWake wake=new CloudWake();
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("private_cloud",0); }
     static SharedPreferences local(Context c) { return c.getSharedPreferences(c.getPackageName(),0); }
@@ -23,9 +23,10 @@ final class CloudSync {
         return enabled(p) && source.equals(p.getString("source",""))
                 && scope.equals(p.getString("scope","")) && p.getBoolean("ready",false);
     }
-    static synchronized void invalidate(){ epoch++; }
+    static synchronized void invalidate(){ epoch++; wake=new CloudWake(); }
 
-    static void enqueueWake(Context c) {
+    static synchronized void enqueueWake(Context c) {
+        if (wake.markIfBusy()) return;
         try {
             JobScheduler jobs=c.getSystemService(JobScheduler.class);
             if(jobs.getPendingJob(JOB+1)==null) jobs.schedule(
@@ -65,11 +66,27 @@ final class CloudSync {
     static synchronized void submit(Context context,Runnable done) {
         Context c=context.getApplicationContext();
         long ticket=epoch;
-        if (!enabled(prefs(c)) || !queued.add(ticket)) {
+        CloudWake batch=wake;
+        if (!enabled(prefs(c)) || !batch.request()) {
             if (done!=null) worker.execute(done);
             return;
         }
         worker.execute(()->{
+            try {
+                boolean repeat;
+                do {
+                    runOnce(c,ticket);
+                    synchronized(CloudSync.class) {
+                        repeat=ticket==epoch && batch.finish();
+                    }
+                } while(repeat);
+            } finally {
+                if (done!=null) done.run();
+            }
+        });
+    }
+
+    private static void runOnce(Context c,long ticket) {
             try { sync(c,ticket); }
             catch(Exception error) {
                 synchronized(CloudSync.class) {
@@ -84,11 +101,7 @@ final class CloudSync {
                         prefs(c).edit().putString("status",reason).apply();
                     }
                 }
-            } finally {
-                synchronized(CloudSync.class){ queued.remove(ticket); }
-                if (done!=null) done.run();
             }
-        });
     }
 
     private static void sync(Context c,long ticket) throws Exception {
