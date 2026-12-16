@@ -1,0 +1,45 @@
+plugins { id 'com.android.application' version '9.3.0' }
+
+def originalXml = file('../../dual/AndroidManifest.xml').getText('UTF-8')
+def generated = file('build/generated/sentinel')
+def stage = tasks.register('stageSentinel', Copy) {
+    from('../../dualbuild/gen') { include 'WmTransport.java' }
+    into generated
+    doFirst { if (!file('../../dualbuild/gen/WmTransport.java').exists()) throw new GradleException('Run dual/prepare.py first') }
+}
+
+def merged = file('build/sentinel/AndroidManifest.xml')
+merged.parentFile.mkdirs()
+merged.setText(originalXml.replace('package="com.xiaocan.sentinel.dual"', '').replace('</application>', """
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <service android:name=".CloudMessaging" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>
+        </service>
+    </application>"""), 'UTF-8')
+
+android {
+    namespace 'com.xiaocan.sentinel.dual'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.xiaocan.sentinel.dual'
+        minSdk 26
+        targetSdk 34
+        versionCode = (originalXml =~ /versionCode="([0-9]+)"/)[0][1].toInteger()
+        versionName = (originalXml =~ /versionName="([^"]+)"/)[0][1]
+    }
+    sourceSets.main {
+        manifest.srcFile merged
+        java.srcDirs '../../dual/src', 'src', generated
+        res.srcDirs '../../dual/res', 'local-res'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+tasks.named('preBuild').configure { dependsOn stage }
+dependencies {
+    implementation 'com.google.firebase:firebase-messaging:24.1.2'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+}

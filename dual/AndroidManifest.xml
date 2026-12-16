@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.xiaocan.sentinel.dual"
-    android:versionCode="42"
-    android:versionName="1.10.20-dual">
+    android:versionCode="43"
+    android:versionName="1.10.21-dual">
 
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -34,6 +35,8 @@
             </intent-filter>
         </activity>
 
+        <service android:name=".CloudJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
+        <activity android:name=".CloudRecords" android:exported="false" />
         <activity android:name=".PairActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".SettingsActivity" android:theme="@style/SettingsTheme" android:exported="false" />

@@ -349,6 +349,8 @@ public class PollService extends Service {
             ensureStateLoaded();
             boolean baseline = !hadPriorState;
             SharedPreferences p = getSharedPreferences(getPackageName(), MODE_PRIVATE);
+            boolean cloudFixed = CloudSync.owns(this,activeScope,"xiaocan");
+            boolean cloudRate = CloudSync.owns(this,activeScope,"waimai");
             boolean chkAll = p.getBoolean("switch_all", true);
             boolean chkKeyword = p.getBoolean("switch_keyword", true);
             boolean localOnly = p.getBoolean("alert_nearby", false);
@@ -414,7 +416,8 @@ public class PollService extends Service {
                 String chip = it.optBoolean("rate_card")?(it.optBoolean("waimai")?"歪麦 ":"小蚕 ")+Rates.label(it)+" "+it.optString("rate_cap"):chipText(orderMoney, rebate);
 
                 // 活动上线提醒：未开抢也通知，但标题和正文都明确标注，不再伪装成可抢。
-                if (!baseline && isNew && !st.notifiedNew) {
+                boolean cloudEvent = it.optBoolean("waimai") ? cloudRate : !it.optBoolean("rate_card") && cloudFixed;
+                if (!cloudEvent && !baseline && isNew && !st.notifiedNew) {
                     if (allEligible) {
                         st.notifiedNew = true;
                         // 上线时已经进入提前提醒窗口，则这条“未开抢”本身就是开抢预告，不重复再推。
@@ -431,7 +434,7 @@ public class PollService extends Service {
                     }
                 }
                 // 未开抢阶段的名额变化不误报“补货”。
-                if (!baseline && !isNew && targeted && !upcoming
+                if (!cloudEvent && !baseline && !isNew && targeted && !upcoming
                         && st.quota == 0 && quota > 0 && !st.notifiedRestock) {
                     st.notifiedRestock = true;
                     notifyAlert("🎯 " + reason + "补货 · " + chip, storeName, quota);
@@ -932,6 +935,7 @@ public class PollService extends Service {
         for (StorePairs.Group group : StorePairs.find(cards)) changes.observe(group);
         if (!running || !stillSelected(prefs, scope)) return;
         prefs.edit().putString(field, changes.snapshot.toString()).apply();
+        if (CloudSync.owns(this, scope, "pair")) return;
         if (fresh) for (PairAlerts.Target target : changes.added)
             notifyPair(priority ? PAIR_PRIORITY_ID : 1101, "双返上架", target, scope);
         if (restock) for (PairAlerts.Target target : changes.restocked)

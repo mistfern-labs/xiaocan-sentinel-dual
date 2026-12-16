@@ -410,6 +410,7 @@ public class HomeActivity extends Activity {
         updateRecentSearches();
         if (!lastCards.isEmpty()) showResult();
         if (!fetching && lastCards.isEmpty()) locateAndFetch();
+        if (getClass() == HomeActivity.class) CloudSync.resume(this);
     }
 
     @Override
