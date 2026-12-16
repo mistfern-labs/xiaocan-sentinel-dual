@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#087DCE</color>
-</resources>
 
+    <color name="xc_primary">#0874BC</color>
+    <color name="xc_primary_dark">#085EA7</color>
+    <color name="xc_primary_light">#087DCE</color>
+    <color name="xc_surface">#FFFFFF</color>
+    <color name="xc_background">#F2F7FC</color>
+    <color name="xc_surface_tint">#EAF6FF</color>
+    <color name="xc_text_primary">#123E62</color>
+    <color name="xc_text_secondary">#547089</color>
+    <color name="xc_text_tertiary">#8096A8</color>
+    <color name="xc_divider">#E3EDF5</color>
+    <color name="xc_stroke">#D6E6F3</color>
+    <color name="xc_danger">#FF3B30</color>
+</resources>

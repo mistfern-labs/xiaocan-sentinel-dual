@@ -100,7 +100,6 @@ public class SettingsActivity extends Activity {
         root.addView(card(freqCard()));
         root.addView(card(quietCard()));
         root.addView(card(logCard()));
-        root.addView(card(CloudPanel.create(this)));
 
         TextView tips = new TextView(this);
         tips.setTextSize(12);
@@ -134,8 +133,8 @@ public class SettingsActivity extends Activity {
         top.addView(new View(this), StorePairs.dp(this, 52), 1);
         LinearLayout links = new LinearLayout(this);
         header.addView(links);
-        String[] names = {"状态", "提醒", "关键词", "时段", "动态", "接力"};
-        int[] targets = {0, 2, 4, 7, 8, 9};
+        String[] names = {"状态", "提醒", "关键词", "时段", "动态"};
+        int[] targets = {0, 2, 4, 7, 8};
         for (int i = 0; i < names.length; i++) {
             View section = root.getChildAt(targets[i]);
             TextView link = StorePairs.text(links, names[i], 13, 0xff075b99, 0, true);
@@ -811,8 +810,8 @@ public class SettingsActivity extends Activity {
         tv.setText(s);
         tv.setTextSize(16);
         tv.setTypeface(null, android.graphics.Typeface.BOLD);
-        tv.setTextColor(0xFF103E65);
-        tv.setPadding(0, 0, 0, (int) (6 * getResources().getDisplayMetrics().density));
+        tv.setTextColor(0xFF0A6BB4);
+        tv.setPadding(0, 0, 0, (int) (7 * getResources().getDisplayMetrics().density));
         return tv;
     }
 

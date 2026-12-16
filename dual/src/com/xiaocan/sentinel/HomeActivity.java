@@ -112,7 +112,7 @@ public class HomeActivity extends Activity {
             TextView t=findViewById(selectors[i]);
             t.setText(i==3?labels[i]+"   ·   "+nums[i]+" 家"+(adapter.kind==3?"    已筛选":"    ›"):labels[i]+"  "+nums[i]);
             t.setTextColor(adapter.kind==i?0xffffffff:i==3?0xff075B99:0xff446482);
-            t.setBackgroundResource(adapter.kind==i?R.drawable.bg_rate:i==3?R.drawable.offer_link:R.drawable.bg_search);
+            t.setBackgroundResource(adapter.kind==i?R.drawable.bg_rate:i==3?R.drawable.offer_link:0);
         }
     }
     void showResult(){
@@ -410,7 +410,6 @@ public class HomeActivity extends Activity {
         updateRecentSearches();
         if (!lastCards.isEmpty()) showResult();
         if (!fetching && lastCards.isEmpty()) locateAndFetch();
-        if (getClass() == HomeActivity.class) CloudSync.resume(this);
     }
 
     @Override
