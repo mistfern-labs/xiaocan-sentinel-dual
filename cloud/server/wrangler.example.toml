@@ -1,0 +1,19 @@
+# Template only: fill a D1 ID and choose ingress with the authorized owner.
+name = "sentinel-snapshot-receiver"
+main = "cloudflare.mjs"
+compatibility_date = "2026-12-15"
+workers_dev = false
+preview_urls = false
+
+[vars]
+ENABLE_HTTP_INGEST = "false"
+FCM_ENABLED = "false"
+# Set RETENTION_HOURS to the authorized period before enabling cleanup.
+# [triggers]
+# crons = ["0 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sentinel-snapshots"
+database_id = "REPLACE_WITH_AUTHORIZED_D1_ID"
+migrations_dir = "migrations"

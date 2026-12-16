@@ -1,4 +1,11 @@
 dualbuild/
+cloud/fcm-android/build/
+cloud/fcm-android/local-res/
+**/google-services.json
+**/.dev.vars*
+**/.wrangler/
+**/node_modules/
+cloud/server/wrangler.toml
 *.apk
 *.idsig
 *.jks

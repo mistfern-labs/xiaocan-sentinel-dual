@@ -1,0 +1,28 @@
+name = "sentinel-authorized-export-collector"
+main = "index.mjs"
+compatibility_date = "2025-01-01"
+workers_dev = false
+preview_urls = false
+
+# Intentionally no cron and no live origin. Only after platform/owner permission:
+# [[services]]
+# binding = "INGEST_WORKER"
+# service = "sentinel-snapshot-receiver"
+# entrypoint = "IngestEntrypoint"
+# [[d1_databases]]
+# binding = "SOURCE_STATE"
+# database_name = "sentinel-collector-state"
+# database_id = "paste-your-database-id"
+# migrations_dir = "migrations"
+# [triggers]
+# crons = ["*/5 * * * *"]  # example only, use the approved schedule (UTC)
+#
+# [vars]
+# XIAOCAN_ENABLED = "true"
+# XIAOCAN_AUTHORIZATION_REF = "VERIFIED_BY_OPERATOR"
+# XIAOCAN_AREA = "your-area-id"
+# XIAOCAN_MIN_INTERVAL_SECONDS = "300"  # must honor the authorized interval
+# XIAOCAN_ALLOWED_ORIGIN = "https://your-authorized-export.example.com"
+# XIAOCAN_EXPORT_URL = "https://your-authorized-export.example.com/path"
+# Use dedicated secret XIAOCAN_EXPORT_TOKEN and the separate receiver INGEST_TOKEN.
+# Prefix WAIMAI_* may be enabled independently under its own approval.
