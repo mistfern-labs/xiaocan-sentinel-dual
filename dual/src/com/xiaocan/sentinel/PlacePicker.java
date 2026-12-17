@@ -16,11 +16,14 @@ final class PlacePicker {
  int sequence;
  int dp(int n){return StorePairs.dp(h,n);}
  LinearLayout column(){LinearLayout v=new LinearLayout(h);v.setOrientation(LinearLayout.VERTICAL);return v;}
- PlacePicker(HomeActivity activity){
+ final java.util.function.Consumer<JSONObject> region;
+ PlacePicker(HomeActivity activity){this(activity,null);}
+ PlacePicker(HomeActivity activity,java.util.function.Consumer<JSONObject> region){
+  this.region=region;
   h=activity;p=h.p;
   content=column();content.setPadding(dp(18),dp(12),dp(18),0);
-  StorePairs.text(content,"选择收餐地址",20,0xff163E60,3,true);
-  StorePairs.text(content,"后台默认跟随首页，可在设置中单独选择监控地址。",12,0xff526D84,6,false);
+  StorePairs.text(content,region==null?"选择收餐地址":"追加城市或商圈",20,0xff163E60,3,true);
+  StorePairs.text(content,region==null?"后台默认跟随首页，可在设置中单独选择监控地址。":"以原地址为中心，追加 1000 公里内的区域。不会改变收餐地址。",12,0xff526D84,6,false);
   LinearLayout bar=new LinearLayout(h);bar.setGravity(Gravity.CENTER_VERTICAL);content.addView(bar);
   input=new EditText(h);input.setSingleLine();input.setHint("城市 + 小区、学校或商圈");input.setTextSize(14);
   input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
@@ -29,6 +32,7 @@ final class PlacePicker {
   go.setOnClickListener(v->search());
   input.setOnEditorActionListener((v,id,e)->{search();return true;});
   TextView auto=StorePairs.text(content,"◎  使用手机定位",15,0xff0874BC,0,true);
+  if(region!=null)auto.setVisibility(View.GONE);
   auto.setGravity(Gravity.CENTER_VERTICAL);auto.setMinHeight(dp(46));
   status=StorePairs.text(content,"",13,0xff537391,4,false);
   auto.setOnClickListener(v->{
@@ -48,7 +52,7 @@ final class PlacePicker {
  JSONArray history(){try{return new JSONArray(p.getString("places","[]"));}catch(Exception e){return new JSONArray();}}
  void recent(){
   sequence++;JSONArray a=history();
-  results.removeAllViews();status.setText(a.length()==0?"输入地点并搜索，选择后会保存在本机":"最近使用 · 长按可移除记录");
+  results.removeAllViews();status.setText(a.length()==0?"输入地点并搜索":"最近使用"+(region==null?" · 长按可移除记录":""));
   display(a,true);
  }
  void display(JSONArray a,boolean recent){
@@ -59,7 +63,7 @@ final class PlacePicker {
    StorePairs.text(row,title,15,0xff163354,0,true);
    StorePairs.text(row,detail,12,0xff527795,2,false);
    row.setOnClickListener(v->choose(place));
-   if(recent){int index=i;row.setOnLongClickListener(v->{if (p.getStringSet("watch_ids", Collections.emptySet()).contains(place.optString("id"))) {
+   if(recent && region==null){int index=i;row.setOnLongClickListener(v->{if (p.getStringSet("watch_ids", Collections.emptySet()).contains(place.optString("id"))) {
        Toast.makeText(h,"请先在设置中取消监控该地址",Toast.LENGTH_SHORT).show();
        return true;
    }
@@ -68,6 +72,7 @@ final class PlacePicker {
   }
  }
  void choose(JSONObject place){
+  if(region!=null){dialog.dismiss();region.accept(place);return;}
   JSONArray next=new JSONArray().put(place),old=history();
   Set<String> monitored = p.getStringSet("watch_ids", Collections.emptySet());
   for(int i=0;i<old.length();i++){
@@ -104,7 +109,7 @@ final class PlacePicker {
    try{
     JSONArray a=lookup(h.buildApi(),word);
     h.main.post(()->{if(req!=sequence||!dialog.isShowing())return;
-     status.setText(a.length()==0?"没有结果，请加上城市名再试":"点选地址后立即刷新");display(a,false);});
+     status.setText(a.length()==0?"没有结果，请加上城市名再试":region==null?"点选地址后立即刷新":"点选后追加该区域");display(a,false);});
    }catch(Exception e){h.main.post(()->{if(req==sequence&&dialog.isShowing())status.setText("搜索失败，请检查网络后重试");});}
   }).start();
  }

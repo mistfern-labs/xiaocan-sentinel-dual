@@ -28,6 +28,9 @@ public class CardAdapter extends BaseAdapter {
         int platform;
         String distText;
         float meters = Float.POSITIVE_INFINITY;
+        AreaSearch.Point shopPoint, sourcePoint;
+        boolean upper;
+        float sourceMeters;
 
         boolean soldOut() {
             return !notStarted && quota == 0;

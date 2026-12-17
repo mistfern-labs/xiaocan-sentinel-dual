@@ -205,17 +205,37 @@ public final class XcApi {
         JSONArray shops=result.optJSONArray("poi_list");
         return shops==null?new JSONArray():shops;
     }
+    java.util.function.BooleanSupplier cancelled, obsolete;
+    int fixedPages=40, ratePages=2;
+    java.util.function.Consumer<JSONArray> preview;
+    long lastPageTime;
+    void beforePage() throws InterruptedException {
+        if(obsolete!=null && obsolete.getAsBoolean())throw new InterruptedException();
+        if(cancelled==null)return;
+        if(cancelled.getAsBoolean())throw new InterruptedException();
+        long wait=450-(System.nanoTime()/1000000-lastPageTime);
+        if(lastPageTime!=0 && wait>0)Thread.sleep(wait);
+        if(cancelled.getAsBoolean())throw new InterruptedException();
+        lastPageTime=System.nanoTime()/1000000;
+    }
     public JSONArray fetchFeedAll(double lat, double lng) throws Exception {
         JSONArray out=new JSONArray();
         java.util.HashSet<Long> ids=new java.util.HashSet<>();
         int ok=0;
         warning="";
         for(int mode:new int[]{2,1}){
+            if(obsolete!=null && obsolete.getAsBoolean())throw new InterruptedException();
             feedType=mode;
             cursor="";
             try{
-                if(mode==2){wm.load(lat,lng,ids,out);ok++;continue;}
-                for(int page=0;page<(mode==2?10:40);page++){
+                if(mode==2){
+                    if(cancelled==null)wm.load(lat,lng,ids,out);
+                    else wm.loadPages(lat,lng,ids,out,ratePages,this);
+                    if(preview!=null && out.length()>0)preview.accept(out);
+                    ok++;continue;
+                }
+                for(int page=0;page<fixedPages;page++){
+                    beforePage();
                     JSONArray items=feedPage(lat,lng,page*50,50,1);
                     int before=out.length();
                     for(int i=0;i<items.length();i++){
@@ -229,10 +249,13 @@ public final class XcApi {
                             if(id>0 && ids.add(id))out.put(row);
                         }
                     }
+                    if(preview!=null && (page==0 || (page+1)%5==0))preview.accept(out);
                     if(out.length()==before || (mode==1?items.length()<50:cursor.isEmpty()))break;
                 }
                 ok++;
             }catch(Exception e){
+                if(e instanceof InterruptedException || (cancelled!=null && cancelled.getAsBoolean())) throw new InterruptedException();
+                if(cancelled!=null && e instanceof ApiException && ((ApiException)e).code==429)throw e;
                 warning+=(mode==2?(wm==null?"小蚕比例返":"歪麦比例返"):"小蚕实付返")+"加载未完成，请检查网络。";
                 if(mode==1&&ok==0&&out.length()==0)throw e;
             }finally{feedType=0;}

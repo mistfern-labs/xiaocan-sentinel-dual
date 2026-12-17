@@ -105,19 +105,40 @@ final class StorePairs {
         }
     }
     static List<Group> find(List<Card> cards) {
-        Map<String, Group> names = new LinkedHashMap<>();
-        for (Card c : cards) {
-            if (c.platform != 1 || c.name == null) continue;
-            String label = c.name.trim();
-            if (label.isEmpty() || label.equals("未知店铺") || label.equals("null")
-                    || label.endsWith("…") || label.endsWith("...")) continue;
-            // Only validate with the trimmed label. Compare the original text verbatim.
-            Group group = names.computeIfAbsent(c.name, ignored -> new Group());
-            (c.percent ? group.rates : group.fixed).add(c);
+        Map<String, List<Card>> names=new LinkedHashMap<>();
+        for(Card c:cards){
+            if(c.platform!=1 || c.name==null)continue;
+            String label=c.name.trim();
+            if(label.isEmpty() || label.equals("未知店铺") || label.equals("null")
+                    || label.endsWith("…") || label.endsWith("..."))continue;
+            names.computeIfAbsent(c.name,k->new ArrayList<>()).add(c);
         }
-        List<Group> result = new ArrayList<>();
-        for (Group group : names.values()) {
-            if (!group.fixed.isEmpty() && !group.rates.isEmpty()) result.add(group);
+        List<Group> result=new ArrayList<>();
+        for(List<Card> bucket:names.values()){
+            List<Group> branches=new ArrayList<>();
+            for(Card c:bucket){
+                if(c.percent)continue;
+                Group match=null;
+                for(Group g:branches){
+                    Card first=g.first();
+                    if(c.sourcePoint!=null && !c.localId.isEmpty() && !first.localId.isEmpty()
+                            && !c.localId.equals(first.localId))continue;
+                    if(AreaSearch.compatible(c,first)){match=g;break;}
+                }
+                if(match==null){match=new Group();branches.add(match);}
+                match.fixed.add(c);
+            }
+            for(Card c:bucket){
+                if(!c.percent)continue;
+                Group match=null;
+                for(Group g:branches){
+                    if(!AreaSearch.compatible(c,g.first()))continue;
+                    if(match!=null){match=null;break;} // multiple plausible branches
+                    match=g;
+                }
+                if(match!=null)match.rates.add(c);
+            }
+            for(Group g:branches)if(!g.rates.isEmpty())result.add(g);
         }
         return result;
     }

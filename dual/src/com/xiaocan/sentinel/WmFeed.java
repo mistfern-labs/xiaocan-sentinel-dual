@@ -14,9 +14,14 @@ final class WmFeed {
     return "";
  }
  void load(double lat,double lng,Set<Long> ids,JSONArray out)throws Exception{
+  loadPages(lat,lng,ids,out,2,null);
+ }
+ void loadPages(double lat,double lng,Set<Long> ids,JSONArray out,int pages,XcApi owner)throws Exception{
   String city=cityFor(lat,lng);
+  Set<String> seen=new HashSet<>();
   Object cursor=JSONObject.NULL;
-  for(int i=0;i<2;i++){
+  for(int i=0;i<pages;i++){
+   if(owner!=null)owner.beforePage();
    JSONObject data=WmTransport.page(city,lat,lng,cursor);
    JSONArray rows=data.getJSONArray("data");
    for(int j=0;j<rows.length();j++){
@@ -31,6 +36,7 @@ final class WmFeed {
    }
    if(rows.length()==0||data.isNull("scrollPageData"))break;
    cursor=data.get("scrollPageData");
+   if(owner!=null && !seen.add(cursor.toString()))break;
   }
  }
  static String val(JSONObject o,String k){return o.isNull(k)?"":o.optString(k,"").trim();}
@@ -54,6 +60,8 @@ final class WmFeed {
   long id=Rates.stableId("wm:"+Arrays.asList(uid,name,val(sku,"id"),bp,cap,rule,time));
   if(!ids.add(id))return;
   JSONObject st=new JSONObject().put("name",name).put("store_platform",1).put("icon",icon.startsWith("https://")?icon:"").put("wm_poi_id",uid.isEmpty()?"":"wm:"+uid);
+  AreaSearch.Point point=AreaSearch.Point.read(o);
+  if(point!=null)st.put("lat",point.lat).put("lng",point.lng);
   out.put(new JSONObject().put("promotion_id",id).put("store",st).put("store_platform",1).put("rate_card",true).put("waimai",true)
    .put("rebate_condition", "无需评价".equals(rule) ? 99 : 0)
    .put("rate_bp",bp).put("cap_fen",cap).put("rate_cap",cap>0?"最高¥"+Rates.display(cap):"上限待确认")

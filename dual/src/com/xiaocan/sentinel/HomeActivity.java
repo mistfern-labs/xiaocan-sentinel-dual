@@ -111,7 +111,8 @@ public class HomeActivity extends Activity {
         int[] nums = adapter.counts;
         TextView summary = findViewById(R.id.resultSummary);
         String count = adapter.getCount() + (adapter.kind == 3 ? " 家候选门店" : " 个活动");
-        summary.setText((fetching ? "刷新中…" : count) + "  ·  " + lastRefresh);
+        summary.setText((fetching && area==null ? "刷新中…" : count) + "  ·  " + lastRefresh);
+
         for(int i=0;i<selectors.length;i++){
             TextView t=findViewById(selectors[i]);
             t.setText(i==3?labels[i]+"   ·   "+nums[i]+" 家"+(adapter.kind==3?"    已筛选":"    ›"):labels[i]+"  "+nums[i]);
@@ -126,7 +127,7 @@ public class HomeActivity extends Activity {
     }
     void showResult(){
         highlight();
-        if(fetching)return;
+        if(fetching && area==null)return;
         boolean empty=adapter.getCount()==0;
         tvSort.setText(adapter.kind == 3 && adapter.sortNet ? "净花升序 ▾" : sortNames[sortMode()] + " ▾");
         tvEmpty.setText(adapter.platformFilter > 1 && adapter.kind == 3 ? "双返仅支持美团，请切换平台" :
@@ -135,6 +136,7 @@ public class HomeActivity extends Activity {
             adapter.kind == 3 && adapter.profitOnly ? "没有符合条件的组合，试试取消筛选" :
             !adapter.query.isEmpty()?"未找到符合条件的店铺，试试清空搜索":
             adapter.kind==3?"当前列表暂无同时提供两种返现的美团门店\n点击右上角刷新，或稍后再试":"暂无符合条件的活动");
+        if(fetching && area!=null && empty)tvEmpty.setText("正在分区搜索…");
         tvEmpty.setVisibility(empty?View.VISIBLE:View.GONE);
         lv.setVisibility(empty?View.GONE:View.VISIBLE);
     }
@@ -151,7 +153,7 @@ public class HomeActivity extends Activity {
         } else if (m == 4) {
             ordered.sort((a, b) -> Boolean.compare(b.notStarted, a.notStarted));
         }
-        adapter.setData(ordered);motion.reveal();
+        adapter.setData(ordered);if(area==null)motion.reveal();
     }
 
 
@@ -177,15 +179,21 @@ public class HomeActivity extends Activity {
         });
         adapter = new CardAdapter(this, this::showResult);
         int[] ranges = {0, 1000, 3000, 5000, 10000, 1000000};
-        int saved = p.getInt("searchRangeMeters", 0);
+        int saved = this instanceof PairActivity ? 0 : p.getInt("searchRangeMeters", 0);
         int selected = Math.max(0, java.util.Arrays.binarySearch(ranges, saved));
         adapter.maxMeters = ranges[selected];
-        addChoice(new String[]{"默认（距离不限）", "1 km 内", "3 km 内", "5 km 内", "10 km 内", "1000 km 内"},
-                selected, "搜索范围（仅筛选平台返回的店铺）", index -> {
+        if(!(this instanceof PairActivity))addChoice(new String[]{"默认（距离不限）", "1 km 内", "3 km 内", "5 km 内", "10 km 内", "1000 km 内"},
+                selected, "搜索范围 · 3 km 起多点补搜，1000 km 可追加城市", index -> {
+                    if(adapter.maxMeters==ranges[index])return;
                     adapter.maxMeters = ranges[index];
                     if (index == 0) p.edit().remove("searchRangeMeters").apply();
                     else p.edit().putInt("searchRangeMeters", adapter.maxMeters).apply();
+                    cancelSearch();
+                    lastCards=new ArrayList<>();
+                    adapter.setData(lastCards);
+                    locateAndFetch();
                 });
+        addAreaControls();
         TextView savedSearch = filterButton("常用搜索 ▾");
         savedSearch.setOnClickListener(v -> showSavedSearches());
         addFilter("只看免评价", enabled -> adapter.noReviewOnly = enabled);
@@ -231,7 +239,10 @@ public class HomeActivity extends Activity {
             findViewById(R.id.pairsOnly).performClick();
         }
 
-        findViewById(R.id.btnRefresh).setOnClickListener(v -> locateAndFetch());
+        findViewById(R.id.btnRefresh).setOnClickListener(v -> {
+            if(fetching && area!=null)stopArea();
+            else if(!fetching){areaCache=new AreaSearch.Cache();locateAndFetch();}
+        });
         findViewById(R.id.btnSettings).setOnClickListener(v ->
                 {
                     startActivity(new Intent(this, SettingsActivity.class).putExtra("origin", Motion.origin(v)));
@@ -426,7 +437,7 @@ public class HomeActivity extends Activity {
         tvSort.setText(sortNames[sortMode()] + " ▾");
         updateRecentSearches();
         if (!lastCards.isEmpty()) showResult();
-        if (!fetching && lastCards.isEmpty()) locateAndFetch();
+        if (!stopped && area==null && !fetching && lastCards.isEmpty()) locateAndFetch();
     }
 
     @Override
@@ -438,10 +449,157 @@ public class HomeActivity extends Activity {
         }
     }
 
+    AreaSearch area;
+    AreaSearch.Cache areaCache=new AreaSearch.Cache();
+    TextView nextArea, addRegion, refresh;
+    CharSequence refreshLabel;
+    boolean stopped;
+    void addAreaControls(){
+        refresh=findViewById(R.id.btnRefresh);
+        refreshLabel=refresh.getText();
+        nextArea=findViewById(R.id.nextArea);
+        addRegion=findViewById(R.id.addRegion);
+        nextArea.setOnClickListener(v->{
+            if(area!=null && !fetching)runArea(area);
+        });
+        addRegion.setOnClickListener(v->{
+            AreaSearch current=area;
+            if(current==null || fetching)return;
+            new PlacePicker(this,place->{
+                if(area!=current || fetching)return;
+                AreaSearch.Point p=new AreaSearch.Point(place.optDouble("lat"),place.optDouble("lng"),place.optInt("city"));
+                int old=current.points.size();
+                if(!current.addRegion(p)){
+                    Toast.makeText(this,"请选择 1000 公里内未搜索过、城市信息完整的地点",Toast.LENGTH_LONG).show();
+                    return;
+                }
+                // Prioritize the selected district over remaining nearby points.
+                java.util.Collections.rotate(current.points.subList(current.done,current.points.size()),current.points.size()-old);
+                runArea(current);
+            }).dialog.show();
+        });
+    }
+    void controls(){
+        boolean idle=area!=null && !fetching;
+        nextArea.setVisibility(idle && area.done<area.points.size()?View.VISIBLE:View.GONE);
+        addRegion.setVisibility(idle && area.done>0 && area.limit==1000000?View.VISIBLE:View.GONE);
+        refresh.setText(area!=null && fetching?"停止":refreshLabel);
+    }
+    void cancelSearch(){
+        generation++;
+        area=null;
+        stopped=false;
+        fetching=false;
+        controls();
+    }
+    void stopArea(){
+        generation++;
+        stopped=true;
+        fetching=false;
+        lastRefresh="已停止 · "+area.done+"/"+area.points.size()+" 点";
+        controls();
+        showResult();
+        if(lastCards.isEmpty())tvEmpty.setText("已停止，可继续搜索");
+    }
+    @Override protected void onDestroy(){
+        generation++;
+        pool.shutdownNow();
+        super.onDestroy();
+    }
+    void runArea(AreaSearch session){
+        int request=++generation;
+        int start=session.done;
+        int end=Math.min(session.points.size(),start+(session.limit>=10000?7:9));
+        List<AreaSearch.Point> batch=new ArrayList<>(session.points.subList(start,end));
+        AreaSearch.Cache cache=areaCache;
+        String scope=adapter.scope;
+        String prefix=PollService.prefix(p,scope);
+        XcApi api=buildApi();
+        api.cancelled=()->generation!=request;
+        // Deliver the center in slices while the remaining pages are loading.
+        api.preview=rows->{
+            if(request!=generation)return;
+            try{
+                List<CardAdapter.Card> chunk=buildCards(rows,prefix);
+                main.post(()->{
+                    if(request!=generation || area!=session || isDestroyed())return;
+                    session.merge(session.center,chunk);
+                    lastCards=new ArrayList<>(session.results.values());
+                    lastRefresh="中心点 · 已找到 "+lastCards.size()+" 条";
+                    applySort();
+                });
+            }catch(Exception ignored){ /* final result still follows */ }
+        };
+        stopped=false;
+        fetching=true;
+        controls();
+        lastRefresh="搜索 "+(start+1)+"/"+session.points.size()+" 点";
+        showResult();
+        pool.execute(()->{
+            for(int i=0;i<batch.size();i++){
+                if(request!=generation)return;
+                AreaSearch.Point pt=batch.get(i);
+                int index=start+i;
+                if(index!=0)api.preview=null;
+                boolean failed=false,hit=false,limited=false;
+                List<CardAdapter.Card> found=new ArrayList<>();
+                try{
+                    api.cityCode=pt.city;
+                    api.fixedPages=index==0?40:2;
+                    api.ratePages=index==0?6:2;
+                    String key=api.uid+"/"+api.silkId+"/"+api.cityCode+"/"+pt.lat+"/"+pt.lng+"/"+api.fixedPages;
+                    String data=index==0?null:cache.get(key,android.os.SystemClock.elapsedRealtime());
+                    JSONArray items;
+                    if(data!=null){
+                        hit=true;
+                        items=new JSONArray(data);
+                    }else{
+                        items=api.fetchFeedAll(pt.lat,pt.lng);
+                        if(generation!=request)return;
+                        failed=!api.warning.isEmpty();
+                        if(index!=0 && !failed)cache.put(key,items.toString(),android.os.SystemClock.elapsedRealtime());
+                    }
+                    if(index==0){
+                        MonitorData.record(p,scope,items,System.currentTimeMillis());
+                        PollService.mergeUpcoming(items,getFilesDir(),prefix);
+                    }
+                    found=buildCards(items,prefix);
+                }catch(InterruptedException cancelled){return;}
+                catch(Exception e){
+                    failed=true;
+                    limited=e instanceof XcApi.ApiException && ((XcApi.ApiException)e).code==429;
+                }
+                if(request!=generation)return;
+                final boolean incomplete=failed, cached=hit, pause=limited;
+                final List<CardAdapter.Card> cards=found;
+                main.post(()->{
+                    if(request!=generation || area!=session || isDestroyed())return;
+                    session.merge(pt,cards);
+                    if(incomplete)session.failures++;
+                    if(cached)session.hits++;
+                    session.done=pause?index:index+1;
+                    fetching=!pause && session.done<end;
+                    stopped=pause;
+                    lastRefresh=(pause?"请求受限，稍后继续":fetching?"搜索中":session.done<session.points.size()?"本批完成":"已搜")
+                        +" "+session.done+"/"+session.points.size()+" 点"
+                        +(session.failures>0?" · "+session.failures+" 点不完整":"")
+                        +(session.hits>0?" · 缓存 "+session.hits:"");
+                    lastCards=new ArrayList<>(session.results.values());
+                    controls();
+                    applySort();
+                    if(!fetching && lastCards.isEmpty() && session.failures>0)
+                        tvEmpty.setText("未获取到范围内活动，部分地点请求失败，请稍后刷新");
+                });
+                if(limited)return;
+            }
+        });
+    }
+
+
     volatile int generation;
     void pin(JSONObject place){
         double lat=place.optDouble("lat"),lng=place.optDouble("lng");
-        generation++;
+        cancelSearch();
         SharedPreferences.Editor e=p.edit();
         if(!p.contains("pin"))e.putString("gps_city",p.getString("city_code","110100"));
         e.putString("pin",place.optString("title")).putString("lat",String.valueOf(lat))
@@ -455,6 +613,7 @@ public class HomeActivity extends Activity {
         fetching=false;lastCards=new ArrayList<>();adapter.setData(lastCards);etSearch.setText("");
     }
     void useGps(){
+        cancelSearch();
         int ticket=++generation;
         fetching=false;
         tvLoc.setText("手机定位中…");
@@ -502,6 +661,14 @@ public class HomeActivity extends Activity {
 
     void fetchWith(double lat, double lng, String scope, Integer city) {
         if (fetching) return;
+        if(adapter.maxMeters>=3000 && !(this instanceof PairActivity)){
+            area=new AreaSearch(new AreaSearch.Point(lat,lng,buildApi().cityCode),adapter.maxMeters);
+            adapter.scope=scope;
+            lastCards=new ArrayList<>();
+            adapter.setData(lastCards);
+            runArea(area);
+            return;
+        }
         final int request=generation;
         fetching = true;
         highlight();
@@ -513,6 +680,7 @@ public class HomeActivity extends Activity {
                 if(request!=generation)return;
                 XcApi api = buildApi();
                 if (city != null) api.cityCode = city;
+                api.obsolete=()->request!=generation;
                 JSONArray items = api.fetchFeedAll(lat, lng);
                 if (request != generation) return;
                 MonitorData.record(p, scope, items, System.currentTimeMillis());
@@ -592,6 +760,9 @@ public class HomeActivity extends Activity {
                 c.distText=it.optString("rate_distance",c.distText);
                 if (dist < 0) c.meters = CardAdapter.distanceMeters(c.distText);
             }
+            c.shopPoint=AreaSearch.Point.read(st);
+            if(c.shopPoint==null)c.shopPoint=AreaSearch.Point.read(st.optJSONObject("store_info"));
+            if(c.shopPoint==null)c.shopPoint=AreaSearch.Point.read(it.optJSONObject("store_location"));
             StorePairs.identify(c,st);
             c.notStarted = PollService.isNotStarted(it);
             c.timeText = c.notStarted
