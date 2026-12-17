@@ -80,16 +80,20 @@ public class HomeActivity extends Activity {
 
     String lastRefresh = "尚未刷新";
 
-    void addChoice(String[] labels, java.util.function.IntConsumer change) {
+    void addChoice(String[] labels, int initial, String title, java.util.function.IntConsumer change) {
         LinearLayout bar = findViewById(R.id.filterBar);
-        TextView button = StorePairs.text(bar, labels[0] + " ▾", 13, 0xff075b99, 0, true);
+        TextView button = StorePairs.text(bar, labels[initial] + " ▾", 13, 0xff075b99, 0, true);
         button.setGravity(android.view.Gravity.CENTER);
         button.setPadding(dp(10), 0, dp(10), 0);
         button.setMinHeight(dp(44));
         button.setBackgroundResource(R.drawable.bg_search);
-        button.setTag(0);
+        button.setTag(initial);
+        if (initial != 0) {
+            button.setBackgroundResource(R.drawable.bg_rate);
+            button.setTextColor(0xffffffff);
+        }
         button.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setSingleChoiceItems(labels, (int) button.getTag(), (dialog, index) -> {
+                .setTitle(title).setSingleChoiceItems(labels, (int) button.getTag(), (dialog, index) -> {
                     button.setTag(index);
                     button.setText(labels[index] + " ▾");
                     button.setBackgroundResource(index == 0 ? R.drawable.bg_search : R.drawable.bg_rate);
@@ -172,14 +176,21 @@ public class HomeActivity extends Activity {
             updateRecentSearches();
         });
         adapter = new CardAdapter(this, this::showResult);
+        int[] ranges = {0, 1000, 3000, 5000, 10000, 1000000};
+        int saved = p.getInt("searchRangeMeters", 0);
+        int selected = Math.max(0, java.util.Arrays.binarySearch(ranges, saved));
+        adapter.maxMeters = ranges[selected];
+        addChoice(new String[]{"距离不限", "1 km 内", "3 km 内", "5 km 内", "10 km 内", "1000 km 内"},
+                selected, "搜索范围（仅筛选平台返回的店铺）", index -> {
+                    adapter.maxMeters = ranges[index];
+                    p.edit().putInt("searchRangeMeters", adapter.maxMeters).apply();
+                });
         TextView savedSearch = filterButton("常用搜索 ▾");
         savedSearch.setOnClickListener(v -> showSavedSearches());
         addFilter("只看免评价", enabled -> adapter.noReviewOnly = enabled);
         TextView stock = addFilter("只看可抢", enabled -> adapter.stockOnly = enabled);
         addFilter("隐藏已抢光", enabled -> adapter.hideSoldOut = enabled);
-        addChoice(new String[]{"全部平台", "美团", "淘宝闪购", "京东"}, index -> adapter.platformFilter = index);
-        int[] ranges = {0, 1000, 3000, 5000};
-        addChoice(new String[]{"距离不限", "1 km 内", "3 km 内", "5 km 内"}, index -> adapter.maxMeters = ranges[index]);
+        addChoice(new String[]{"全部平台", "美团", "淘宝闪购", "京东"}, 0, "活动平台", index -> adapter.platformFilter = index);
         addFilter("只看收藏", enabled -> adapter.favoritesOnly = enabled);
         TextView profit = addFilter("只看预计净赚", enabled -> adapter.profitOnly = enabled);
         TextView net = addFilter("净花 ↑", enabled -> adapter.sortNet = enabled);
