@@ -180,10 +180,11 @@ public class HomeActivity extends Activity {
         int saved = p.getInt("searchRangeMeters", 0);
         int selected = Math.max(0, java.util.Arrays.binarySearch(ranges, saved));
         adapter.maxMeters = ranges[selected];
-        addChoice(new String[]{"距离不限", "1 km 内", "3 km 内", "5 km 内", "10 km 内", "1000 km 内"},
+        addChoice(new String[]{"默认（距离不限）", "1 km 内", "3 km 内", "5 km 内", "10 km 内", "1000 km 内"},
                 selected, "搜索范围（仅筛选平台返回的店铺）", index -> {
                     adapter.maxMeters = ranges[index];
-                    p.edit().putInt("searchRangeMeters", adapter.maxMeters).apply();
+                    if (index == 0) p.edit().remove("searchRangeMeters").apply();
+                    else p.edit().putInt("searchRangeMeters", adapter.maxMeters).apply();
                 });
         TextView savedSearch = filterButton("常用搜索 ▾");
         savedSearch.setOnClickListener(v -> showSavedSearches());
