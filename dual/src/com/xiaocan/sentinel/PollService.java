@@ -262,6 +262,9 @@ public class PollService extends Service {
         try {
             XcApi api = buildApi();
             api.cityCode = city;
+            api.ratePages=6;
+            api.xcPages=4;
+            api.obsolete=()->!running;
             JSONArray list = api.fetchFeedAll(lat, lng);
             if (!running) return;
             if (!stillSelected(p, scope) || inQuietHours()) {
@@ -273,7 +276,7 @@ public class PollService extends Service {
             handleSuccess(list);
             if (running && !inQuietHours()) {
                 try {
-                    if (api.warning.isEmpty()) checkPairs(p, scope, list);
+                    if (!api.pairIncomplete) checkPairs(p, scope, list);
                     checkGap(p, scope, list);
                 } catch (Exception error) {
                     appendLog("双返或金额差提醒处理失败");

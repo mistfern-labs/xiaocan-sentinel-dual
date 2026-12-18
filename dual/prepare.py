@@ -23,7 +23,10 @@ final class WmTransport {
   return client.newCall(b.build()).execute();
  }
  static synchronized JSONObject page(String city,double lat,double lng,Object cursor)throws Exception{
-  try{return getShopList("",city,Double.toString(lng),Double.toString(lat),cursor,"");}
+  return page(city,lat,lng,cursor,"");
+ }
+ static synchronized JSONObject page(String city,double lat,double lng,Object cursor,String keyword)throws Exception{
+  try{return getShopList("",city,Double.toString(lng),Double.toString(lat),cursor,keyword);}
   catch(Exception e){publicKey=privateKey=null;throw new java.io.IOException("Listing unavailable");}
  }
 """+use(50,65)+use(83,95)+"""

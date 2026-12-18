@@ -14,15 +14,18 @@ final class WmFeed {
     return "";
  }
  void load(double lat,double lng,Set<Long> ids,JSONArray out)throws Exception{
-  loadPages(lat,lng,ids,out,2,null);
+  loadPages(lat,lng,ids,out,12,null);
  }
  void loadPages(double lat,double lng,Set<Long> ids,JSONArray out,int pages,XcApi owner)throws Exception{
-  String city=cityFor(lat,lng);
+  loadCity(cityFor(lat,lng),lat,lng,ids,out,pages,owner);
+ }
+ void loadCity(String city,double lat,double lng,Set<Long> ids,JSONArray out,int pages,XcApi owner)throws Exception{
+  String keyword=owner==null?"":owner.keyword;
   Set<String> seen=new HashSet<>();
   Object cursor=JSONObject.NULL;
   for(int i=0;i<pages;i++){
    if(owner!=null)owner.beforePage();
-   JSONObject data=WmTransport.page(city,lat,lng,cursor);
+   JSONObject data=WmTransport.page(city,lat,lng,cursor,keyword);
    JSONArray rows=data.getJSONArray("data");
    for(int j=0;j<rows.length();j++){
     JSONObject shop=rows.optJSONObject(j);
@@ -34,9 +37,13 @@ final class WmFeed {
      if(sku!=null)add(shop,sku,ids,out);
     }
    }
-   if(rows.length()==0||data.isNull("scrollPageData"))break;
+   if(owner!=null){
+    owner.wmRead++;
+    if(i==0 || i==3 || i==7)owner.emit(out);
+   }
+   if(rows.length()==0||!data.optBoolean("hasMore",true)||data.isNull("scrollPageData"))break;
    cursor=data.get("scrollPageData");
-   if(owner!=null && !seen.add(cursor.toString()))break;
+   if(!seen.add(cursor.toString()))break;
   }
  }
  static String val(JSONObject o,String k){return o.isNull(k)?"":o.optString(k,"").trim();}

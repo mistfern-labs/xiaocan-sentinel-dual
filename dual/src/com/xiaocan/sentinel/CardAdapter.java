@@ -35,7 +35,7 @@ public class CardAdapter extends BaseAdapter {
         boolean soldOut() {
             return !notStarted && quota == 0;
         }
-        boolean isNew, percent, wm; int bp,threshold,cap;
+        boolean isNew, percent, wm, xcRate; int bp,threshold,cap;
         int acts;
         String rebateText, timeText, extraText;
         boolean noReview, notStarted;
@@ -88,7 +88,7 @@ public class CardAdapter extends BaseAdapter {
         String identity = "name:" + StorePairs.name(card.name);
         if (!card.poi.isEmpty()) identity = "poi:" + card.poi;
         else if (!card.localId.isEmpty()) identity = "id:" + card.localId;
-        return card.platform + ":" + card.wm + ":" + identity;
+        return card.platform + ":" + (card.xcRate?"xc-rate":String.valueOf(card.wm)) + ":" + identity;
     }
 
     boolean favorite(StorePairs.Group group) {
@@ -126,10 +126,15 @@ public class CardAdapter extends BaseAdapter {
         });
         TextView chart = StorePairs.text(actions, "库存走势", 13, 0xff0874bc, 0, true);
         chart.setOnClickListener(v -> MonitorViews.chart(ctx, scope, card, group));
-        for (TextView button : new TextView[]{copy, star, chart}) {
+        TextView check=StorePairs.text(actions,"复查",13,0xff0874bc,0,true);
+        check.setContentDescription("复查比例返 "+card.name);
+        check.setOnClickListener(v->((HomeActivity)ctx).rateHistory.check(card.name,card));
+        for (TextView button : new TextView[]{copy, star, chart, check}) {
             button.setGravity(android.view.Gravity.CENTER);
             button.setMinHeight(StorePairs.dp(ctx, 42));
-            button.setMinWidth(StorePairs.dp(ctx, 60));
+            button.setMinWidth(0);
+            button.setSingleLine(true);
+            button.setLayoutParams(new LinearLayout.LayoutParams(0,-2,button==chart?1.4f:1f));
         }
     }
 
@@ -277,7 +282,7 @@ public class CardAdapter extends BaseAdapter {
 
         h.tvNew.setVisibility(card.isNew ? View.VISIBLE : View.GONE);
 
-        h.tvRebate.setText(card.rebateText);
+        h.tvRebate.setText(card.percent?RateHistory.source(card)+" "+card.rebateText:card.rebateText);
         h.tvRebate.setBackgroundResource(card.percent?R.drawable.bg_rate:R.drawable.bg_chip_rebate);
         h.tvNoReview.setVisibility(card.noReview ? View.VISIBLE : View.GONE);
         if (card.extraText != null && !card.extraText.isEmpty()) {

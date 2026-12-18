@@ -79,6 +79,7 @@ final class AreaSearch {
     // never use the distance from a satellite as the distance from the user.
     void merge(Point source, List<Card> cards) {
         double shift=center.distance(source);
+        Rates.resolveLocations(cards);
         for(Card c:cards) {
             double meters;
             boolean upper=false;
@@ -90,7 +91,7 @@ final class AreaSearch {
             }
             if(meters>limit+0.001)continue;
             meters=Math.min(meters,limit);
-            String key=(c.percent?"w":"x")+c.key;
+            String key=(c.xcRate?"r":c.percent?"w":"x")+c.key;
             Card old=results.get(key);
             if(old!=null && (old.shopPoint!=null ||
                 (c.shopPoint==null && (!old.upper || old.meters<=meters)))) continue;

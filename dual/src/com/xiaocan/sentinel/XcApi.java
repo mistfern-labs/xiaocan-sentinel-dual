@@ -197,7 +197,7 @@ public final class XcApi {
     String warning="";
     JSONArray ratePage(double lat,double lng)throws Exception{
         JSONObject request=new JSONObject().put("lat",lat).put("lng",lng).put("silk_id",silkId)
-            .put("page_pv_id",cursor).put("sort_type",0).put("search_word","").put("app_id",10);
+            .put("page_pv_id",cursor).put("sort_type",0).put("search_word",keyword).put("app_id",10);
         JSONObject result=new JSONObject(call("SilkwormRcs","SilkwormRcsService.MeituanShangjinGetPoiList",request.toString()));
         int code=result.getJSONObject("status").optInt("code",-1);
         if(code!=0)throw new ApiException(200,"业务码 "+code);
@@ -206,16 +206,37 @@ public final class XcApi {
         return shops==null?new JSONArray():shops;
     }
     java.util.function.BooleanSupplier cancelled, obsolete;
-    int fixedPages=40, ratePages=2;
+    int fixedPages=40, ratePages=12, xcPages=10;
+    int wmRead,xcRead;
+    String keyword="";
+    boolean pairIncomplete;
+    void emit(JSONArray rows){
+        if(preview!=null && rows.length()>0)preview.accept(rows);
+    }
+    void loadXcRates(double lat,double lng,java.util.Set<Long> ids,JSONArray out)throws Exception{
+        cursor="";
+        for(int page=0;page<xcPages;page++){
+            beforePage();
+            JSONArray batch=ratePage(lat,lng);
+            xcRead++;
+            int before=out.length();
+            for(int j=0;j<batch.length();j++){
+                JSONObject shop=batch.optJSONObject(j);
+                if(shop!=null)Rates.expand(shop,ids,out);
+            }
+            if(page==0 || page==4)emit(out);
+            if(batch.length()==0 || cursor.isEmpty() || "null".equals(cursor) || before==out.length())break;
+        }
+    }
     java.util.function.Consumer<JSONArray> preview;
     long lastPageTime;
     void beforePage() throws InterruptedException {
         if(obsolete!=null && obsolete.getAsBoolean())throw new InterruptedException();
-        if(cancelled==null)return;
-        if(cancelled.getAsBoolean())throw new InterruptedException();
+        if(cancelled==null && feedType==1)return;
+        if((cancelled!=null && cancelled.getAsBoolean()) || (obsolete!=null && obsolete.getAsBoolean()))throw new InterruptedException();
         long wait=450-(System.nanoTime()/1000000-lastPageTime);
         if(lastPageTime!=0 && wait>0)Thread.sleep(wait);
-        if(cancelled.getAsBoolean())throw new InterruptedException();
+        if((cancelled!=null && cancelled.getAsBoolean()) || (obsolete!=null && obsolete.getAsBoolean()))throw new InterruptedException();
         lastPageTime=System.nanoTime()/1000000;
     }
     public JSONArray fetchFeedAll(double lat, double lng) throws Exception {
@@ -223,15 +244,21 @@ public final class XcApi {
         java.util.HashSet<Long> ids=new java.util.HashSet<>();
         int ok=0;
         warning="";
-        for(int mode:new int[]{2,1}){
+        wmRead=xcRead=0;
+        pairIncomplete=false;
+        for(int mode:fixedPages==0?new int[]{2,3}:new int[]{2,3,1}){
             if(obsolete!=null && obsolete.getAsBoolean())throw new InterruptedException();
             feedType=mode;
             cursor="";
             try{
                 if(mode==2){
-                    if(cancelled==null)wm.load(lat,lng,ids,out);
-                    else wm.loadPages(lat,lng,ids,out,ratePages,this);
+                    wm.loadPages(lat,lng,ids,out,ratePages,this);
                     if(preview!=null && out.length()>0)preview.accept(out);
+                    ok++;continue;
+                }
+                if(mode==3){
+                    loadXcRates(lat,lng,ids,out);
+                    emit(out);
                     ok++;continue;
                 }
                 for(int page=0;page<fixedPages;page++){
@@ -243,21 +270,22 @@ public final class XcApi {
                         if(row==null)continue;
                         
                         if(row.has("plan_activity_info_list")||row.optInt("source")==5){
-                            
+                            Rates.expand(row,ids,out);
                         }else{
                             long id=row.optLong("promotion_id");
                             if(id>0 && ids.add(id))out.put(row);
                         }
                     }
                     if(preview!=null && (page==0 || (page+1)%5==0))preview.accept(out);
-                    if(out.length()==before || (mode==1?items.length()<50:cursor.isEmpty()))break;
+                    if(out.length()==before || items.length()<50)break;
                 }
                 ok++;
             }catch(Exception e){
                 if(e instanceof InterruptedException || (cancelled!=null && cancelled.getAsBoolean())) throw new InterruptedException();
                 if(cancelled!=null && e instanceof ApiException && ((ApiException)e).code==429)throw e;
-                warning+=(mode==2?(wm==null?"小蚕比例返":"歪麦比例返"):"小蚕实付返")+"加载未完成，请检查网络。";
-                if(mode==1&&ok==0&&out.length()==0)throw e;
+                if(mode!=3)pairIncomplete=true;
+                warning+=(mode==2?"歪麦比例返":mode==3?"小蚕比例返":"小蚕实付返")+"未完整加载。";
+                if((mode==1 || (mode==3 && fixedPages==0)) && ok==0 && out.length()==0)throw e;
             }finally{feedType=0;}
         }
         return out;
