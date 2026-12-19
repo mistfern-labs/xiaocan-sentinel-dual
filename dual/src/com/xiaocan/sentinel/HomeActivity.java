@@ -776,6 +776,7 @@ public class HomeActivity extends Activity {
             int rb = it.optInt("user_rebate", 0);
             // 官方语义: rebate_condition==99 -> 无需评价; order_money==0 -> 无实付要求
             c.noReview = it.optInt("rebate_condition", 0) == 99;
+            c.wm=it.optBoolean("waimai");
             c.rebateVal = rb; c.threshold=om; c.cap=it.optInt("cap_fen");
             c.rebateText = PollService.chipText(om, rb);
             if (om == 0) c.extraText = "无实付要求";
@@ -788,6 +789,8 @@ public class HomeActivity extends Activity {
                 c.bp=it.optInt("rate_bp");
                 c.rebateText=Rates.label(it);
                 c.extraText=it.optString("rate_cap");
+            }
+            if(c.percent||c.wm){
                 c.distText=it.optString("rate_distance",c.distText);
                 if(c.distText.trim().isEmpty())c.distText="距离未知";
                 if (dist < 0) c.meters = CardAdapter.distanceMeters(c.distText);
@@ -800,7 +803,7 @@ public class HomeActivity extends Activity {
             c.timeText = c.notStarted
                     ? "未开抢 · " + it.optString("start_time_hour", "时间待定") + " 开抢"
                     : (it.optString("start_time_hour", "00:00")) + "-" + (it.optString("end_time_hour", "23:59")) + " 可抢";
-            if(c.percent)c.timeText=it.optString("rate_note","以平台为准");
+            if(c.percent||c.wm)c.timeText=it.optString("rate_note","以平台为准");
             c.quota = MonitorData.quota(it);
             c.isNew = fresh.contains(it.optLong("promotion_id", 0));
             cards.add(c);
@@ -846,5 +849,3 @@ public class HomeActivity extends Activity {
 
     static long parseL(String s) { try { return Long.parseLong(s.trim()); } catch (Exception e) { return 0; } }
 }
-
-

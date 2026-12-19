@@ -22,7 +22,7 @@ final class StorePairs {
     static void identify(Card c, JSONObject store){
         JSONObject info=store.optJSONObject("store_info");
         JSONObject mt=info==null?null:info.optJSONObject("meituan_info");
-        c.poi=id(c.percent?store.optString("wm_poi_id",""):mt==null?"":mt.optString("meituan_poi_id_str",""));
+        c.poi=id((c.percent||c.wm)?store.optString("wm_poi_id",""):mt==null?"":mt.optString("meituan_poi_id_str",""));
         c.localId=id(store.optString("id",""));
     }
     static class Group {
@@ -35,14 +35,13 @@ final class StorePairs {
         }
 
         static long net(Card fixed, Card rate) {
-            if (rate.xcRate || fixed.threshold <= 0 || fixed.rebateVal < 0 || rate.bp <= 0 || rate.bp > 10000)
+            if (fixed.threshold <= 0 || fixed.rebateVal < 0 || rate.bp <= 0 || rate.bp > 10000)
                 return Long.MAX_VALUE;
             return (long) fixed.threshold - fixed.rebateVal
                     - Estimate.portion(fixed.threshold, rate.bp, rate.cap);
         }
 
         boolean accepts(Card fixed, Card rate) {
-            if(rate.xcRate && (requireProfit || requireStock))return false;
             if (noReviewOnly && (!fixed.noReview || !rate.noReview)) return false;
             if (hideSoldOut && (fixed.soldOut() || rate.soldOut())) return false;
             if (requireStock && (!available(fixed) || !available(rate))) return false;
@@ -67,7 +66,7 @@ final class StorePairs {
                 for (Card rate : rates) {
                     if (!accepts(offer, rate)) continue;
                     found = true;
-                    if (!rate.xcRate && mode >= 5) bestScore = Math.min(bestScore,
+                    if (mode >= 5) bestScore = Math.min(bestScore,
                             CardAdapter.offerScore(mode == 5 ? rate : offer, mode));
                     bestNet = Math.min(bestNet, net(offer, rate));
                 }
@@ -77,7 +76,7 @@ final class StorePairs {
 
         // Zero selects the card preview, where each fixed offer uses its own threshold.
         long eligibleNet(Card offer, Card rate, int amount) {
-            if (rate.xcRate || !available(offer) || !available(rate) || !accepts(offer, rate)) return Long.MAX_VALUE;
+            if (!available(offer) || !available(rate) || !accepts(offer, rate)) return Long.MAX_VALUE;
             if (amount == 0) return net(offer, rate);
             if (amount < offer.threshold || rate.bp <= 0 || rate.bp > 10000 || offer.rebateVal < 0)
                 return Long.MAX_VALUE;
@@ -133,7 +132,7 @@ final class StorePairs {
                 if(!c.percent)continue;
                 Group match=null;
                 for(Group g:branches){
-                    if(c.xcRate && !c.poi.isEmpty() && !g.first().poi.isEmpty() && !c.poi.equals(g.first().poi))continue;
+                    if(c.xcRate && !c.poi.isEmpty() && g.fixed.stream().anyMatch(f -> !f.wm && !f.poi.isEmpty() && !c.poi.equals(f.poi)))continue;
                     if(!AreaSearch.compatible(c,g.first()))continue;
                     if(match!=null){match=null;break;} // multiple plausible branches
                     match=g;
@@ -179,13 +178,13 @@ final class StorePairs {
         LinearLayout actions = new LinearLayout(ctx);
         box.addView(actions);
         adapter.bindActions(actions, first, g);
-        TextView note=text(box,g.rates.stream().anyMatch(c->c.wm)?"小蚕实付返 + 歪麦比例返 · 叠加未确认":"仅小蚕备选 · 同平台返利不相加",12,0xff365e80,0,false);
+        TextView note=text(box,"实付返 + 一档比例返 · 能否叠加以平台为准",12,0xff365e80,0,false);
         note.setBackgroundResource(R.drawable.bg_logo);
         note.setPadding(dp(ctx,10),dp(ctx,7),dp(ctx,10),dp(ctx,7));
         long best = g.bestAvailable(0);
         for(Card f:g.fixed){
             if (g.rates.stream().noneMatch(rate -> g.accepts(f, rate))) continue;
-            text(box,f.threshold>0?"实付 ¥"+Estimate.money(f.threshold)+"   返 ¥"+Estimate.money(f.rebateVal):f.rebateText,16,0xff075b9e,14,true);
+            text(box,(f.wm?"歪麦 ":"小蚕 ")+(f.threshold>0?"实付 ¥"+Estimate.money(f.threshold)+"   返 ¥"+Estimate.money(f.rebateVal):f.rebateText),16,0xff075b9e,14,true);
             text(box,detail(f),12,0xff56728b,3,false);
             for(Card r:g.rates){
                 if (!g.accepts(f, r)) continue;
@@ -196,12 +195,6 @@ final class StorePairs {
                 text(left,(r.wm?"歪麦 ":"小蚕 ")+r.rebateText,15,0xff086cb4,0,true);
                 text(left,r.extraText==null?"":r.extraText,12,0xff446889,2,false);
                 if (g.bestAt(f, r, 0, best)) text(left,"预计最佳 · 按门槛",12,0xff075b9e,3,true);
-                if(r.xcRate){
-                    text(right,"同平台备选",14,0xff526d84,0,true);
-                    text(right,"单独试算",12,0xff526d84,3,false);
-                    text(box,detail(r),12,0xff56728b,4,false);
-                    continue;
-                }
                 String outcome=Estimate.result(f.threshold,f.rebateVal,r.bp,r.cap);
                 text(right,outcome,18,Estimate.color(f.threshold,f.rebateVal,r.bp,r.cap),0,true);
                 if(f.threshold>0&&r.bp>0&&r.bp<=10000&&f.rebateVal>0){
@@ -238,7 +231,7 @@ final class StorePairs {
         field.setBackground(null);field.setGravity(21);field.setMinHeight(dp(ctx,54));
         field.setTypeface(Typeface.DEFAULT_BOLD);
         amountRow.addView(field,new LinearLayout.LayoutParams(0,-2,1));
-        text(root,"歪麦与实付返按假设叠加试算。小蚕比例返单算。",12,0xff536c80,2,false);
+        text(root,"小蚕和歪麦比例返分别与实付返试算，实际叠加以平台为准。",12,0xff536c80,2,false);
         ScrollView scroll=new ScrollView(ctx);
         LinearLayout results=new LinearLayout(ctx);results.setOrientation(1);
         scroll.addView(results);root.addView(scroll,new LinearLayout.LayoutParams(-1,-2,1));
@@ -256,7 +249,7 @@ final class StorePairs {
                     boolean below=amount<f.threshold;
                     int fixed=below?0:f.threshold>0?f.rebateVal:Math.min(amount,f.rebateVal);
                     String label=f.threshold>0?"满 ¥"+Estimate.money(f.threshold)+" 返 ¥"+Estimate.money(f.rebateVal):"最高返 ¥"+Estimate.money(f.rebateVal)+"（按上限估算）";
-                    text(results,label,14,0xff123456,13,true);
+                    text(results,(f.wm?"歪麦 ":"小蚕 ")+label,14,0xff123456,13,true);
                     if(below)text(results,"还差 ¥"+Estimate.money(f.threshold-amount)+" 达标，仅计算比例返",12,0xff995000,3,false);
                     for(Card r:group.rates){
                         if (!group.accepts(f,r))continue;
@@ -270,16 +263,11 @@ final class StorePairs {
                         if (f.notStarted || r.notStarted) status = " · 未开抢";
                         else if (f.soldOut() || r.soldOut()) status = " · 已抢光";
                         else if (f.quota < 0 || r.quota < 0) status = " · 余量未知";
-                        if(r.xcRate){
-                            text(panel,"小蚕 "+r.rebateText+cap+" · 单独试算",12,0xff436889,1,false);
-                            text(panel,"预计返 ¥"+Estimate.money(part)+" · 净花 ¥"+Estimate.money(amount-part),16,0xff075b9e,3,true);
-                            text(panel,detail(r),12,0xff436889,1,false);
-                            continue;
-                        }
+                        String sourceName=r.wm?"歪麦":"小蚕";
                         if (group.bestAt(f, r, amount, best)) text(panel,"预计最佳档位",13,0xff075b9e,1,true);
-                        text(panel,"歪麦 "+r.rebateText+cap+status,12,0xff436889,1,false);
+                        text(panel,sourceName+" "+r.rebateText+cap+status,12,0xff436889,1,false);
                         text(panel,Estimate.result(amount,fixed,r.bp,r.cap),22,Estimate.color(amount,fixed,r.bp,r.cap),3,true);
-                        text(panel,"实付 "+Estimate.money(amount)+" − 小蚕 "+Estimate.money(fixed)+" − 歪麦 "+Estimate.money(part),12,0xff36597b,3,false);
+                        text(panel,"实付 "+Estimate.money(amount)+" − "+(f.wm?"歪麦":"小蚕")+"实付返 "+Estimate.money(fixed)+" − "+sourceName+"比例返 "+Estimate.money(part),12,0xff36597b,3,false);
                     }
                 }
             }

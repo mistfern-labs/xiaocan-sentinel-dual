@@ -342,7 +342,8 @@ public class PollService extends Service {
         card.platform = store.optInt("store_platform", item.optInt("store_platform"));
         card.name = store.optString("name", "");
         card.percent = item.optBoolean("rate_card");
-        card.wm = card.percent && item.optBoolean("waimai");
+        card.wm = item.optBoolean("waimai");
+        card.xcRate = card.percent && !card.wm;
         StorePairs.identify(card, store);
         return (!card.name.trim().isEmpty() || !card.poi.isEmpty() || !card.localId.isEmpty())
                 && keys.contains(CardAdapter.storeKey(card));
@@ -415,7 +416,7 @@ public class PollService extends Service {
                 boolean favoriteHit = inRange && savedStore(saved, it, store);
                 boolean targeted = favoriteHit || (inRange && chkKeyword && keywords.length > 0 && hitKeyword(storeName, keywords));
                 String reason = favoriteHit ? "收藏门店" : "关键词";
-                String chip = it.optBoolean("rate_card")?(it.optBoolean("waimai")?"歪麦 ":"小蚕 ")+Rates.label(it)+" "+it.optString("rate_cap"):chipText(orderMoney, rebate);
+                String chip = it.optBoolean("rate_card")?(it.optBoolean("waimai")?"歪麦 ":"小蚕 ")+Rates.label(it)+" "+it.optString("rate_cap"):(it.optBoolean("waimai")?"歪麦 ":"")+chipText(orderMoney, rebate);
 
                 // 活动上线提醒：未开抢也通知，但标题和正文都明确标注，不再伪装成可抢。
                 if (!baseline && isNew && !st.notifiedNew) {
@@ -838,7 +839,7 @@ public class PollService extends Service {
     static void createPairChannel(NotificationManager manager) {
         NotificationChannel channel = new NotificationChannel(CH_PAIR_PRIORITY,
                 "双返上架重点提醒", NotificationManager.IMPORTANCE_HIGH);
-        channel.setDescription("新增小蚕和歪麦双方有名额的候选门店");
+        channel.setDescription("新增实付返与比例返均有名额的候选门店");
         channel.setVibrationPattern(new long[]{0, 260, 160, 420});
         channel.enableVibration(true);
         manager.createNotificationChannel(channel);
@@ -922,7 +923,8 @@ public class PollService extends Service {
             card.platform = 1;
             card.name = store.opt("name") instanceof String ? store.optString("name") : "未知店铺";
             card.percent = item.optBoolean("rate_card");
-            if (card.percent && !item.optBoolean("waimai")) continue;
+            card.wm = item.optBoolean("waimai");
+            card.xcRate = card.percent && !card.wm;
             card.notStarted = isNotStarted(item);
             card.quota = MonitorData.quota(item);
             StorePairs.identify(card, store);
@@ -1028,4 +1030,3 @@ public class PollService extends Service {
     static double parseD(String s, double d) { try { return Double.parseDouble(s.trim()); } catch (Exception e) { return d; } }
     static long minutesMs(int m) { return m * 60_000L; }
 }
-

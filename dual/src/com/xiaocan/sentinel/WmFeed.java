@@ -29,7 +29,7 @@ final class WmFeed {
    JSONArray rows=data.getJSONArray("data");
    for(int j=0;j<rows.length();j++){
     JSONObject shop=rows.optJSONObject(j);
-    if(shop==null||shop.optInt("shopPlatformType")!=2)continue;
+    if(shop==null)continue;
     JSONArray plans=shop.optJSONArray("overbearfoodList");
     if(plans==null)continue;
     for(int k=0;k<plans.length();k++){
@@ -50,7 +50,17 @@ final class WmFeed {
  static void add(JSONObject o,JSONObject sku,Set<Long> ids,JSONArray out)throws Exception{
   int bp=WmRule.ratio(val(sku,"takeawayPlatform"),val(sku,"meituanRatio"));
   String name=o.opt("shopName") instanceof String ? o.optString("shopName") : "",uid=val(o,"id"),icon=val(o,"logoAddress");
-  if(bp==0||name.trim().isEmpty())return;
+  int type=o.optInt("shopPlatformType");
+  boolean fixed=type==1||type==3;
+  if(!"meituan".equals(val(sku,"takeawayPlatform"))||name.trim().isEmpty()||(!fixed&&(type!=2||bp==0)))return;
+  JSONObject grade=sku.optJSONObject("maxGradeRebate");
+  int threshold=0,rebate=0;
+  if(fixed){
+   if(grade==null)return;
+   threshold=WmRule.hundredths(val(grade,"fullMoney"));
+   rebate=WmRule.normalRebate(val(grade,"rebateMoney"),val(sku,"vipCompensationMoney"));
+   if(threshold<=0||rebate<=0)return;
+  }
   int quota = MonitorData.explicitQuota(sku);
   JSONArray plans = o.optJSONArray("overbearfoodList");
   if (quota < 0 && plans != null && plans.length() == 1) quota = MonitorData.explicitQuota(o);
@@ -64,11 +74,18 @@ final class WmFeed {
    case "overbear_food_word_picture" -> "需文字带图";
    default -> "核对要求";
   };
-  long id=Rates.stableId("wm:"+Arrays.asList(uid,name,val(sku,"id"),bp,cap,rule,time));
+  long id=fixed?Rates.stableId("wm-fixed:"+Arrays.asList(uid,name,val(sku,"id"),threshold,rebate,rule,time)):Rates.stableId("wm:"+Arrays.asList(uid,name,val(sku,"id"),bp,cap,rule,time));
   if(!ids.add(id))return;
   JSONObject st=new JSONObject().put("name",name).put("store_platform",1).put("icon",icon.startsWith("https://")?icon:"").put("wm_poi_id",uid.isEmpty()?"":"wm:"+uid);
   AreaSearch.Point point=AreaSearch.Point.read(o);
   if(point!=null)st.put("lat",point.lat).put("lng",point.lng);
+  if(fixed){
+   out.put(new JSONObject().put("promotion_id",id).put("store",st).put("store_platform",1).put("waimai",true)
+    .put("order_money",threshold).put("user_rebate",rebate).put("left_number",quota)
+    .put("rebate_condition","无需评价".equals(rule)?99:0).put("rate_distance",val(o,"distance"))
+    .put("rate_note","歪麦 · "+rule+" "+time));
+   return;
+  }
   out.put(new JSONObject().put("promotion_id",id).put("store",st).put("store_platform",1).put("rate_card",true).put("waimai",true)
    .put("rebate_condition", "无需评价".equals(rule) ? 99 : 0)
    .put("rate_bp",bp).put("cap_fen",cap).put("rate_cap",cap>0?"最高¥"+Rates.display(cap):"上限待确认")
@@ -76,4 +93,3 @@ final class WmFeed {
    .put("rate_note","歪麦 · "+(rule.isEmpty()?"核对要求":rule)+" "+time));
  }
 }
-

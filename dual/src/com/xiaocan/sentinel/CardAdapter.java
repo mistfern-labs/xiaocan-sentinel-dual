@@ -88,7 +88,7 @@ public class CardAdapter extends BaseAdapter {
         String identity = "name:" + StorePairs.name(card.name);
         if (!card.poi.isEmpty()) identity = "poi:" + card.poi;
         else if (!card.localId.isEmpty()) identity = "id:" + card.localId;
-        return card.platform + ":" + (card.xcRate?"xc-rate":String.valueOf(card.wm)) + ":" + identity;
+        return card.platform + ":" + (card.xcRate?"xc-rate":card.wm&&!card.percent?"wm-fixed":String.valueOf(card.wm)) + ":" + identity;
     }
 
     boolean favorite(StorePairs.Group group) {
@@ -282,7 +282,7 @@ public class CardAdapter extends BaseAdapter {
 
         h.tvNew.setVisibility(card.isNew ? View.VISIBLE : View.GONE);
 
-        h.tvRebate.setText(card.percent?RateHistory.source(card)+" "+card.rebateText:card.rebateText);
+        h.tvRebate.setText(card.percent?RateHistory.source(card)+" "+card.rebateText:(card.wm?"歪麦 ":"")+card.rebateText);
         h.tvRebate.setBackgroundResource(card.percent?R.drawable.bg_rate:R.drawable.bg_chip_rebate);
         h.tvNoReview.setVisibility(card.noReview ? View.VISIBLE : View.GONE);
         if (card.extraText != null && !card.extraText.isEmpty()) {
@@ -308,5 +308,3 @@ public class CardAdapter extends BaseAdapter {
         if (li != null) ctx.startActivity(li);
     }
 }
-
-
